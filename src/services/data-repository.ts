@@ -26,11 +26,6 @@ export interface UserDataBundle {
   planList: TrainingPlanSummary[];
 }
 
-export interface DeleteTrainingPlanResult {
-  deletedPlanId: string;
-  nextActivePlanId: string | null;
-}
-
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -444,45 +439,13 @@ export async function clearUserAvatar(_userId: string, avatarUrl?: string | null
   }
 }
 
-async function insertTrainingPlanRecords(userId: string, plan: TrainingPlan, setActive = true): Promise<void> {
+export async function saveTrainingPlanAsInactive(userId: string, plan: TrainingPlan): Promise<void> {
   const supabase = getSupabaseBrowserClient();
-
-  if (setActive) {
-    const { error: clearActiveError } = await supabase
-      .from("training_plans")
-      .update({ is_active: false, updated_at: nowIso() })
-      .eq("user_id", userId);
-
-    if (clearActiveError) {
-      throw clearActiveError;
-    }
-  }
-
-  const { error: upsertPlanError } = await supabase.from("training_plans").upsert(
-    {
-      id: plan.id,
-      user_id: userId,
-      name: plan.name,
-      notes: plan.notes || "",
-      is_active: setActive ? true : plan.isActive,
-      created_at: plan.createdAt || nowIso(),
-      updated_at: nowIso(),
-    },
-    { onConflict: "id" },
-  );
-
-  if (upsertPlanError) {
-    throw upsertPlanError;
-  }
-
-  const { error: deleteWeeksError } = await supabase
-    .from("training_plan_weeks")
-    .delete()
-    .eq("training_plan_id", plan.id);
-
-  if (deleteWeeksError) {
-    throw deleteWeeksError;
-  }
+  const { error } = await supabase.from("training_plans").insert({
+    id: plan.id, user_id: userId, name: plan.name, notes: plan.notes || "",
+    is_active: false, created_at: plan.createdAt || nowIso(), updated_at: nowIso(),
+  });
+  if (error) throw error;
 
   if (plan.weeks.length === 0) {
     return;
@@ -541,98 +504,14 @@ async function insertTrainingPlanRecords(userId: string, plan: TrainingPlan, set
   }
 }
 
-export async function setActiveTrainingPlan(userId: string, planId: string): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-
-  const { error: clearError } = await supabase
-    .from("training_plans")
-    .update({ is_active: false, updated_at: nowIso() })
-    .eq("user_id", userId);
-
-  if (clearError) {
-    throw clearError;
-  }
-
-  const { error: setError } = await supabase
-    .from("training_plans")
-    .update({ is_active: true, updated_at: nowIso() })
-    .eq("id", planId)
-    .eq("user_id", userId);
-
-  if (setError) {
-    throw setError;
-  }
-}
-
-export async function deleteTrainingPlan(userId: string, planId: string): Promise<DeleteTrainingPlanResult> {
-  const supabase = getSupabaseBrowserClient();
-
-  const { data: planRows, error: queryError } = await supabase
-    .from("training_plans")
-    .select("id, is_active, created_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
-
-  if (queryError) {
-    throw queryError;
-  }
-
-  const targetPlan = (planRows ?? []).find((row) => String(row.id) === planId);
-  if (!targetPlan) {
-    throw new Error("Training plan not found or already deleted.");
-  }
-
-  const { error: deleteError } = await supabase
-    .from("training_plans")
-    .delete()
-    .eq("id", planId)
-    .eq("user_id", userId);
-
-  if (deleteError) {
-    throw deleteError;
-  }
-
-  if (!targetPlan.is_active) {
-    const currentActive = (planRows ?? []).find(
-      (row) => Boolean(row.is_active) && String(row.id) !== planId,
-    );
-    return {
-      deletedPlanId: planId,
-      nextActivePlanId: currentActive ? String(currentActive.id) : null,
-    };
-  }
-
-  const fallbackPlan = (planRows ?? []).find((row) => String(row.id) !== planId);
-  if (!fallbackPlan) {
-    return {
-      deletedPlanId: planId,
-      nextActivePlanId: null,
-    };
-  }
-
-  const { error: clearError } = await supabase
-    .from("training_plans")
-    .update({ is_active: false, updated_at: nowIso() })
-    .eq("user_id", userId);
-
-  if (clearError) {
-    throw clearError;
-  }
-
-  const { error: setError } = await supabase
-    .from("training_plans")
-    .update({ is_active: true, updated_at: nowIso() })
-    .eq("id", fallbackPlan.id)
-    .eq("user_id", userId);
-
-  if (setError) {
-    throw setError;
-  }
-
-  return {
-    deletedPlanId: planId,
-    nextActivePlanId: String(fallbackPlan.id),
-  };
+// The caller switches to a replacement through the approval transaction first.
+// Do not remove a different version if another device activated or edited it.
+export async function deleteTrainingPlan(userId: string, item: TrainingPlanSummary): Promise<boolean> {
+  const { data, error } = await getSupabaseBrowserClient().from("training_plans").delete()
+    .eq("user_id", userId).eq("id", item.id).eq("is_active", item.isActive)
+    .eq("updated_at", item.updatedAt).select("id");
+  if (error) throw error;
+  return data?.length === 1 && data[0].id === item.id;
 }
 
 export async function upsertUserSettings(userId: string, settings: UserSettings): Promise<void> {
@@ -668,14 +547,6 @@ export async function upsertUserSettings(userId: string, settings: UserSettings)
   if (error) {
     throw error;
   }
-}
-
-export async function saveTrainingPlan(userId: string, plan: TrainingPlan): Promise<void> {
-  await insertTrainingPlanRecords(userId, plan, true);
-}
-
-export async function saveTrainingPlanAsInactive(userId: string, plan: TrainingPlan): Promise<void> {
-  await insertTrainingPlanRecords(userId, plan, false);
 }
 
 export async function appendAiGenerationHistoryForUser(

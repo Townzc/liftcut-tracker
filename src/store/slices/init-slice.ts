@@ -14,11 +14,7 @@ import {
   sortFoodLogs,
   sortWorkoutLogs,
 } from "../utils";
-import {
-  fetchUserDataBundle,
-  saveTrainingPlan,
-  upsertUserSettings,
-} from "@/services/data-repository";
+import { fetchUserDataBundle } from "@/services/data-repository";
 
 export type InitSlice = Pick<
   TrackerState,
@@ -118,12 +114,7 @@ export const createInitSlice: StateCreator<TrackerState, [], [], InitSlice> = (s
       return;
     }
 
-    const resolvedUserId = await get().ensureUserId();
-
-    const snapshot = createEmptySnapshot(resolvedUserId);
-    await upsertUserSettings(resolvedUserId, snapshot.settings);
-    await saveTrainingPlan(resolvedUserId, snapshot.trainingPlan);
-    await get().refreshUserData();
+    throw Error("GUEST_ONLY");
   },
   getSnapshot: () => {
     const state = get();

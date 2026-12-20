@@ -10,14 +10,11 @@ import {
   listFromPlan,
   normalizeSnapshotForUser,
   nowIso,
-  toTrainingPlanSummary,
-  upsertSummaryList,
 } from "../utils";
-import {
-  deleteTrainingPlan as removeTrainingPlan,
-  saveTrainingPlan,
-  setActiveTrainingPlan,
-} from "@/services/data-repository";
+import { deleteTrainingPlan as removeTrainingPlan } from "@/services/data-repository";
+import { commitManualTraining, planError } from "@/services/manual-training";
+import { planVersion, trainingDraft } from "@/lib/manual-training";
+import { ownerLifecycle } from "@/lib/owner-lifecycle";
 import { useUIStore } from "@/store/use-ui-store";
 
 export type PlanSlice = Pick<
@@ -33,6 +30,18 @@ export type PlanSlice = Pick<
   | "setSelectedDay"
 >;
 
+function checkOwner(get: () => TrackerState, owner: string) {
+  if (get().userId !== owner || get().authMode !== "authenticated") throw Error("AUTH_REQUIRED");
+  ownerLifecycle.assertActive(owner);
+}
+
+async function reloadPlans(get: () => TrackerState, owner: string, activeId?: string) {
+  checkOwner(get, owner);
+  await get().initializeForUser(owner);
+  checkOwner(get, owner);
+  if (get().error || (activeId && !get().trainingPlanList.some(p => p.isActive && p.id === activeId))) throw planError("refresh");
+}
+
 export const createPlanSlice: StateCreator<TrackerState, [], [], PlanSlice> = (set, get) => ({
   trainingPlan: undefined as unknown as TrackerState["trainingPlan"],
   trainingPlanList: [],
@@ -40,7 +49,7 @@ export const createPlanSlice: StateCreator<TrackerState, [], [], PlanSlice> = (s
   selectedDay: 1,
   setSelectedWeek: (weekNumber) => set({ selectedWeek: weekNumber }),
   setSelectedDay: (dayNumber) => set({ selectedDay: dayNumber }),
-  setTrainingPlan: async (plan) => {
+  setTrainingPlan: async (plan, baseline) => {
     if (isGuestMode(get())) {
       const payload: TrainingPlan = {
         ...plan,
@@ -82,38 +91,12 @@ export const createPlanSlice: StateCreator<TrackerState, [], [], PlanSlice> = (s
       return;
     }
 
-    const resolvedUserId = await get().ensureUserId();
-    const previousPlan = get().trainingPlan;
-    const previousList = get().trainingPlanList;
-
-    const payload: TrainingPlan = {
-      ...plan,
-      userId: resolvedUserId,
-      notes: plan.notes || "",
-      isActive: true,
-      updatedAt: nowIso(),
-      createdAt: plan.createdAt || nowIso(),
-    };
-
-    const firstWeek = payload.weeks[0];
-    const firstDay = firstWeek?.days[0];
-
-    set({
-      trainingPlan: payload,
-      trainingPlanList: upsertSummaryList(previousList, toTrainingPlanSummary(payload), { setActive: true }),
-      selectedWeek: firstWeek?.weekNumber ?? 1,
-      selectedDay: firstDay?.dayNumber ?? 1,
-    });
-
-    try {
-      await saveTrainingPlan(resolvedUserId, payload);
-    } catch (error) {
-      set({
-        trainingPlan: previousPlan,
-        trainingPlanList: previousList,
-      });
-      throw error;
-    }
+    const owner = await get().ensureUserId();
+    checkOwner(get, owner);
+    if (plan.userId !== owner) throw Error("AUTH_REQUIRED");
+    const expected = baseline === undefined ? planVersion(get().trainingPlanList.find(p => p.isActive)) : baseline;
+    const planId = await commitManualTraining(owner, expected, { action: "save", plan: trainingDraft(plan) });
+    await reloadPlans(get, owner, planId);
   },
   setActivePlan: async (planId) => {
     if (isGuestMode(get())) {
@@ -131,25 +114,15 @@ export const createPlanSlice: StateCreator<TrackerState, [], [], PlanSlice> = (s
       return;
     }
 
-    const resolvedUserId = await get().ensureUserId();
-    const previousList = get().trainingPlanList;
-
-    set({
-      trainingPlanList: previousList.map((item) => ({
-        ...item,
-        isActive: item.id === planId,
-      })),
-    });
-
-    try {
-      await setActiveTrainingPlan(resolvedUserId, planId);
-      if (get().trainingPlan.id !== planId) {
-        await get().initializeForUser(resolvedUserId);
-      }
-    } catch (error) {
-      set({ trainingPlanList: previousList });
-      throw error;
-    }
+    const owner = await get().ensureUserId();
+    checkOwner(get, owner);
+    const list = get().trainingPlanList;
+    const target = planVersion(list.find(p => p.id === planId));
+    if (!target) throw planError("stale");
+    const expected = planVersion(list.find(p => p.isActive));
+    if (expected?.id === planId) return;
+    await commitManualTraining(owner, expected, { action: "activate", target });
+    await reloadPlans(get, owner, planId);
   },
   deleteTrainingPlan: async (planId) => {
     if (isGuestMode(get())) {
@@ -189,47 +162,19 @@ export const createPlanSlice: StateCreator<TrackerState, [], [], PlanSlice> = (s
       return;
     }
 
-    const resolvedUserId = await get().ensureUserId();
-    const previousPlan = get().trainingPlan;
-    const previousList = get().trainingPlanList;
-    const previousWeek = get().selectedWeek;
-    const previousDay = get().selectedDay;
-    const nextList = previousList.filter((item) => item.id !== planId);
-
-    set({ trainingPlanList: nextList });
-
-    try {
-      const result = await removeTrainingPlan(resolvedUserId, planId);
-
-      if (!result.nextActivePlanId) {
-        set({
-          trainingPlan: createEmptyTrainingPlan(resolvedUserId, useUIStore.getState().language),
-          trainingPlanList: [],
-          selectedWeek: 1,
-          selectedDay: 1,
-        });
-        return;
-      }
-
-      if (previousPlan.id === planId || previousPlan.id !== result.nextActivePlanId) {
-        await get().initializeForUser(resolvedUserId);
-        return;
-      }
-
-      set((state) => ({
-        trainingPlanList: state.trainingPlanList.map((item) => ({
-          ...item,
-          isActive: item.id === result.nextActivePlanId,
-        })),
-      }));
-    } catch (error) {
-      set({
-        trainingPlan: previousPlan,
-        trainingPlanList: previousList,
-        selectedWeek: previousWeek,
-        selectedDay: previousDay,
-      });
-      throw error;
+    const owner = await get().ensureUserId();
+    checkOwner(get, owner);
+    const list = get().trainingPlanList;
+    let target = list.find(p => p.id === planId);
+    if (!target) throw planError("stale");
+    const replacement = list.find(p => p.id !== planId);
+    if (target.isActive && replacement) {
+      await get().setActivePlan(replacement.id);
+      checkOwner(get, owner);
+      target = get().trainingPlanList.find(p => p.id === planId && !p.isActive);
+      if (!target) throw planError("stale");
     }
+    if (!await removeTrainingPlan(owner, target)) throw planError("stale");
+    await reloadPlans(get, owner);
   },
 });

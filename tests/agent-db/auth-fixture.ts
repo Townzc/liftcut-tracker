@@ -52,11 +52,21 @@ async function main() {
       // Existing plan UI reads actual rows written by the P1 API, through this HTTP test adapter.
       // These constant queries expose only the synthetic test user's rows; no arbitrary SQL.
       const reads: Record<string,string> = {
-        training_plans: "select * from public.training_plans where user_id=$1 order by is_active desc,id",
+        // Preserve the exact version, including the microseconds PostgREST returns.
+        training_plans: "select *,to_char(updated_at at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as updated_at from public.training_plans where user_id=$1 order by is_active desc,id",
         training_plan_weeks: "select w.* from public.training_plan_weeks w join public.training_plans p on p.id=w.training_plan_id where p.user_id=$1 order by w.id",
         training_plan_days: "select d.* from public.training_plan_days d join public.training_plan_weeks w on w.id=d.week_id join public.training_plans p on p.id=w.training_plan_id where p.user_id=$1 order by d.id",
         training_plan_exercises: "select e.* from public.training_plan_exercises e join public.training_plan_days d on d.id=e.day_id join public.training_plan_weeks w on w.id=d.week_id join public.training_plans p on p.id=w.training_plan_id where p.user_id=$1 order by e.id",
       };
+      if (req.method === "DELETE" && table === "training_plans") {
+        // Only allow the manual editor's scoped, version-matched synthetic rows.
+        const match = (key: string) => parsed.searchParams.get(key)?.match(/^eq\.(.+)$/)?.[1];
+        if (match("user_id") !== current.id || !match("id")?.startsWith("manual-") || !match("updated_at") ||
+          !["true", "false"].includes(match("is_active") ?? "")) { res.statusCode = 400; res.end("[]"); return; }
+        const deleted = await db.query("delete from public.training_plans where user_id=$1 and id=$2 and updated_at=$3 and is_active=$4 returning id",
+          [current.id, match("id"), match("updated_at"), match("is_active")]);
+        res.end(JSON.stringify(deleted.rows)); return;
+      }
       if (req.method === "GET" && Object.hasOwn(reads, table)) {
         let rows = (await db.query(reads[table], [current.id])).rows;
         for (const [field, filter] of parsed.searchParams) {
