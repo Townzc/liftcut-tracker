@@ -1,5 +1,8 @@
 ﻿import { createDefaultSettings, createEmptyTrainingPlan, defaultQuickFoods } from "@/lib/demo-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { z } from "zod";
+import { workoutLogSchema } from "@liftcut/core/schemas";
+import { guestFactSchema, type PersonalRecord } from "@liftcut/core/personal-records";
 import { normalizeExerciseActuals } from "@liftcut/core/workout-values";
 import type { GuestAiHistoryItem } from "@/lib/guest-mode";
 import type {
@@ -921,15 +924,18 @@ async function fetchPlanBundle(userId: string, signal = new AbortController().si
   }
 
   const dayIds = (dayRows ?? []).map((row) => row.id);
-  const { data: exerciseRows, error: exerciseError } = dayIds.length
-    ? await supabase
-        .from("training_plan_exercises")
-        .select("id, day_id, name, sets, rep_range, target_rpe, notes, alternative_exercises")
-        .in("day_id", dayIds).abortSignal(signal)
-    : { data: [], error: null };
-
-  if (exerciseError) {
-    throw exerciseError;
+  const exerciseRows: LogRow[] = [];
+  // A full 16-week plan can contain 2,240 exercises. Keep each filter short
+  // and each normal batch below one page (24 days × 20 exercises).
+  for (let i = 0; i < dayIds.length; i += 24) {
+    const batch = dayIds.slice(i, i + 24);
+    const exercises = await readPages((start, end) => supabase
+      .from("training_plan_exercises")
+      .select("id, day_id, name, sets, rep_range, target_rpe, notes, alternative_exercises", { count: "exact" })
+      .in("day_id", batch)
+      .order("id").range(start, end).abortSignal(signal), { boundedPlanBatch: true });
+    if (exercises.some(row => !batch.includes(row.day_id))) throw new Error("Unexpected plan exercise");
+    exerciseRows.push(...exercises);
   }
 
   const activePlan = buildTrainingPlan(
@@ -937,7 +943,7 @@ async function fetchPlanBundle(userId: string, signal = new AbortController().si
     activeRow as Record<string, unknown>,
     (weekRows ?? []) as Record<string, unknown>[],
     (dayRows ?? []) as Record<string, unknown>[],
-    (exerciseRows ?? []) as Record<string, unknown>[],
+    exerciseRows,
   );
 
   return {
@@ -971,12 +977,64 @@ export async function ensureUserBootstrap(userId: string, email: string): Promis
   return profile;
 }
 
-export async function fetchUserDataBundle(userId: string, options: {strict?: boolean} = {}): Promise<UserDataBundle> {
+// Server sessions can span midnight or several days. The legacy form's
+// 600-minute entry limit must not prevent exporting a confirmed session.
+const sessionHistorySchema = workoutLogSchema.extend({
+  source: z.literal("session"),
+  date: z.iso.date(),
+  createdAt: z.iso.datetime(),
+  durationMinutes: z.number().int().nonnegative(),
+});
+
+type LogRow = Record<string, unknown>;
+
+// Legacy tables require these fields. Reject missing values before the
+// dashboard mappers could turn a partial response into reported zeroes.
+const storedMeasurement = z.union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())]);
+const storedMetrics = {
+  body_metric_logs: z.object({ weight: storedMeasurement, waist: storedMeasurement }),
+  food_logs: z.object({ calories: storedMeasurement, protein: storedMeasurement }),
+};
+
+/** A PostgREST page can be smaller than requested. Without an exact total,
+ * read unbounded logs until an empty page. Reject overlapping or incomplete pages. */
+async function readPages(read: (start: number, end: number) => PromiseLike<{
+  data: LogRow[] | null; count: number | null; error: unknown;
+}>, options: { boundedPlanBatch?: boolean } = {}): Promise<LogRow[]> {
+  const pageSize = 500;
+  const rows: LogRow[] = [];
+  const seen = new Set<string>();
+  let total: number | undefined;
+  for (;;) {
+    const { data, count, error } = await read(rows.length, rows.length + pageSize - 1);
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Missing log data");
+    if (count !== null && Number.isSafeInteger(count)) {
+      if (total !== undefined && total !== count) throw new Error("Log count changed during export");
+      total = count;
+    }
+    for (const row of data) {
+      if (typeof row.id !== "string" || !row.id || seen.has(row.id)) throw new Error("Invalid or repeated log ID");
+      seen.add(row.id);
+      rows.push(row);
+    }
+    if (total !== undefined && (rows.length > total || (!data.length && rows.length < total))) {
+      throw new Error("Incomplete log export");
+    }
+    if (!data.length || rows.length === total) return rows;
+    if (options.boundedPlanBatch && total === undefined && data.length < pageSize) return rows;
+  }
+}
+
+export async function fetchUserDataBundle(userId: string, options: {strict?: boolean; exportSignal?: AbortSignal} = {}): Promise<UserDataBundle> {
   const supabase = getSupabaseBrowserClient();
-  const signal = options.strict ? AbortSignal.timeout(15000) : new AbortController().signal;
+  const signal = options.exportSignal ?? (options.strict ? AbortSignal.timeout(15000) : new AbortController().signal);
   const sessionResponse = await fetch("/api/workout-sessions/history", { cache: "no-store", headers: {"X-Workout-Owner":userId}, signal });
   if (!sessionResponse.ok) throw new Error("Unable to load session history");
-  const sessionLogs = await sessionResponse.json() as WorkoutLog[];
+  const history: unknown = await sessionResponse.json();
+  const sessionLogs = options.exportSignal
+    ? z.array(sessionHistorySchema.extend({ userId: z.literal(userId) })).parse(history)
+    : history as WorkoutLog[];
 
   const { data: settingsRow, error: settingsError } = await supabase
     .from("user_settings")
@@ -987,6 +1045,7 @@ export async function fetchUserDataBundle(userId: string, options: {strict?: boo
   if (settingsError) {
     throw settingsError;
   }
+  if (options.exportSignal && settingsRow && settingsRow.user_id !== userId) throw new Error("Export account changed");
 
   let activePlan = createEmptyTrainingPlan(userId);
   let planList: TrainingPlanSummary[] = [];
@@ -999,33 +1058,40 @@ export async function fetchUserDataBundle(userId: string, options: {strict?: boo
     console.error("[data-repository] fetchPlanBundle failed, fallback to empty plan", planError);
   }
 
-  let workoutRows: Record<string, unknown>[] = [];
-  let workoutExerciseRows: Record<string, unknown>[] = [];
-  try {
-    const { data: rawWorkoutRows, error: workoutError } = await supabase
-      .from("workout_logs")
-      .select("*")
-      .eq("user_id", userId)
-      .order("date", { ascending: false }).abortSignal(signal);
-
-    if (workoutError) {
-      throw workoutError;
-    }
-
-    workoutRows = (rawWorkoutRows ?? []) as Record<string, unknown>[];
-
-    const workoutIds = workoutRows.map((row) => row.id);
-    if (workoutIds.length) {
-      const { data: rawWorkoutExerciseRows, error: workoutExerciseError } = await supabase
-        .from("workout_log_exercises")
-        .select("*")
-        .in("workout_log_id", workoutIds).abortSignal(signal);
-
-      if (workoutExerciseError) {
-        throw workoutExerciseError;
+  async function readLogs(table: "workout_logs" | "workout_log_exercises" | "food_logs" | "body_metric_logs",
+    workoutIds: unknown[] = []): Promise<LogRow[]> {
+    const query = () => {
+      const request = supabase.from(table).select("*", options.exportSignal ? { count: "exact" } : {});
+      return table === "workout_log_exercises"
+        ? request.in("workout_log_id", workoutIds)
+        : request.eq("user_id", userId).order("date", { ascending: false });
+    };
+    if (options.exportSignal) {
+      const rows = await readPages((start, end) => query().order("id").range(start, end).abortSignal(signal));
+      if (table === "food_logs" || table === "body_metric_logs") {
+        for (const row of rows) storedMetrics[table].parse(row);
       }
+      return rows;
+    }
+    const { data, error } = await query().abortSignal(signal);
+    if (error) throw error;
+    return data ?? [];
+  }
 
-      workoutExerciseRows = (rawWorkoutExerciseRows ?? []) as Record<string, unknown>[];
+  let workoutRows: LogRow[] = [];
+  let workoutExerciseRows: LogRow[] = [];
+  try {
+    workoutRows = await readLogs("workout_logs");
+    const workoutIds = workoutRows.map(row => row.id);
+    // Keep each export's PostgREST filter within normal request URL lengths.
+    const batchSize = options.exportSignal ? 40 : workoutIds.length;
+    for (let i = 0; i < workoutIds.length; i += batchSize) {
+      const batch = workoutIds.slice(i, i + batchSize);
+      const exercises = await readLogs("workout_log_exercises", batch);
+      if (options.exportSignal && exercises.some(row => !batch.includes(row.workout_log_id))) {
+        throw new Error("Exercise does not belong to the requested workouts");
+      }
+      workoutExerciseRows.push(...exercises);
     }
   } catch (workoutQueryError) {
     if (options.strict) throw workoutQueryError;
@@ -1034,38 +1100,18 @@ export async function fetchUserDataBundle(userId: string, options: {strict?: boo
     workoutExerciseRows = [];
   }
 
-  let foodRows: Record<string, unknown>[] = [];
+  let foodRows: LogRow[] = [];
   try {
-    const { data: rawFoodRows, error: foodError } = await supabase
-      .from("food_logs")
-      .select("*")
-      .eq("user_id", userId)
-      .order("date", { ascending: false }).abortSignal(signal);
-
-    if (foodError) {
-      throw foodError;
-    }
-
-    foodRows = (rawFoodRows ?? []) as Record<string, unknown>[];
+    foodRows = await readLogs("food_logs");
   } catch (foodQueryError) {
     if (options.strict) throw foodQueryError;
     console.error("[data-repository] food query failed, fallback to empty nutrition logs", foodQueryError);
     foodRows = [];
   }
 
-  let bodyRows: Record<string, unknown>[] = [];
+  let bodyRows: LogRow[] = [];
   try {
-    const { data: rawBodyRows, error: bodyError } = await supabase
-      .from("body_metric_logs")
-      .select("*")
-      .eq("user_id", userId)
-      .order("date", { ascending: false }).abortSignal(signal);
-
-    if (bodyError) {
-      throw bodyError;
-    }
-
-    bodyRows = (rawBodyRows ?? []) as Record<string, unknown>[];
+    bodyRows = await readLogs("body_metric_logs");
   } catch (bodyQueryError) {
     if (options.strict) throw bodyQueryError;
     console.error("[data-repository] body query failed, fallback to empty body logs", bodyQueryError);
@@ -1085,10 +1131,29 @@ export async function fetchUserDataBundle(userId: string, options: {strict?: boo
   };
 }
 
-export async function exportUserData(userId: string): Promise<AppDataSnapshot & { personalRecords: import("@/lib/personal-records").PersonalRecord[] }> {
-  const bundle = await fetchUserDataBundle(userId);
-  const response = await fetch("/api/personal-records", {headers:{"X-Workout-Owner":userId},cache:"no-store"});
+const personalRecordSchema = guestFactSchema.extend({
+  undo: z.object({ id: z.uuid(), createdAt: z.iso.datetime() }).strict().nullable(),
+  model: z.object({
+    provider: z.string(),
+    model: z.string(),
+    sourceTexts: z.array(z.string()),
+    version: z.literal("coach-v1"),
+  }).strict().optional(),
+});
+
+export async function exportUserData(userId: string): Promise<AppDataSnapshot & { personalRecords: PersonalRecord[] }> {
+  const signal = AbortSignal.timeout(60_000);
+  const { snapshot, planList } = await fetchUserDataBundle(userId, { strict: true, exportSignal: signal });
+  for (const rows of [planList, snapshot.bodyMetricLogs, snapshot.foodLogs, snapshot.workoutLogs]) {
+    if (rows.some(row => row.userId !== userId)) throw new Error("Export account changed");
+  }
+  const response = await fetch("/api/personal-records", {
+    headers: { "X-Workout-Owner": userId },
+    cache: "no-store",
+    signal,
+  });
   if (!response.ok) throw new Error("Could not export personal records");
-  return {...bundle.snapshot,personalRecords:await response.json()};
+  const personalRecords = z.array(personalRecordSchema).parse(await response.json());
+  return { ...snapshot, personalRecords };
 }
 

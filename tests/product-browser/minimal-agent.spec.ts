@@ -26,7 +26,7 @@ test("Agent composer appears while workout data is still loading; tools stay ins
 });
 
 test("settings opens real subpages with the Settings tab selected and no disclosure menus",async({page})=>{
-  await login(page);await expect(page.getByRole("heading",{name:"把注意力留给自己."})).toBeVisible();
+  await login(page);await expect(page.getByRole("heading",{name:"今天"})).toBeVisible();
   await expect(page.getByText("今天想聊点什么？",{exact:true})).toHaveCount(0);
   const nav=page.getByRole("navigation");await nav.getByRole("link",{name:"设置",exact:true}).click();
   await expect(page.getByTestId("settings-index")).toBeVisible();await expect(page.locator("main details")).toHaveCount(0);await page.screenshot({path:"node_modules/.cache/coach-plans/settings-light-mobile.png",fullPage:true});
@@ -58,7 +58,8 @@ test("three-tab monochrome home, optional manual entry, real save/refresh, Agent
   expect((await db.query("select count(*)::int as n from personal_record_events where user_id=$1",[owner])).rows[0].n).toBe(2);
   await page.getByRole("navigation").getByRole("link",{name:"设置",exact:true}).click();
   await page.getByRole("link",{name:/数据管理/}).click();
-  const download=page.waitForEvent("download");await page.getByRole("button",{name:"导出全部数据 JSON",exact:true}).click();
+  await page.getByText("数据备份",{exact:true}).click();
+  const download=page.waitForEvent("download");await page.getByRole("button",{name:"下载 JSON 备份",exact:true}).click();
   const exported=JSON.parse(await readFile((await (await download).path())!,"utf8"));
   expect(exported.personalRecords).toHaveLength(1);expect(exported.personalRecords[0].entry.waistCm).toBe(null);expect(exported.personalRecords[0].undo).not.toBe(null);
   expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

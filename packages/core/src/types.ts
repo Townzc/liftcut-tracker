@@ -92,6 +92,8 @@ export interface TrainingPlanSummary {
 
 export interface ExerciseLog {
   recordedSets?: number;
+  /** When measured per hand the total actualWeight remains unknown. */
+  perHandLoad?: { value: number; unit: "kg" | "lb" };
   setIndex?: number;
   id: string;
   workoutLogId: string;

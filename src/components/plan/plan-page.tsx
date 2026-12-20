@@ -1,8 +1,8 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Download, FileJson, LoaderCircle, Pencil, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Eye, FileJson, LoaderCircle, Pencil, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { NumericInput } from "@/components/shared/numeric-input";
@@ -22,7 +22,8 @@ import {
 } from "@/lib/plan-parser";
 import { createBlankTrainingPlan } from "@/lib/plan";
 import { normalizeActionError } from "@/lib/error-utils";
-import { exportTrainingPlanPdf } from "@/services/plan-export";
+import { planDocument, type ReportDocument } from "@/lib/report-document";
+import { ReportPreview } from "@/components/shared/report-preview";
 import { planImportService } from "@/services/plan-import";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import { useUIStore } from "@/store/use-ui-store";
@@ -31,7 +32,6 @@ import type { TrainingPlan } from "@liftcut/core/types";
 type PlanAction =
   | "create"
   | "delete-plan"
-  | "export-pdf"
   | "export-json"
   | "parse"
   | "save-parsed"
@@ -83,7 +83,6 @@ function getLocalizedParseWarning(
 
 export function PlanPage() {
   const t = useTranslations("plan");
-  const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
 
   const language = useUIStore((state) => state.language);
@@ -170,23 +169,8 @@ export function PlanPage() {
     }
   };
 
-  const handleExportPdf = async () => {
-    setLoadingAction("export-pdf");
-    clearFeedback();
-
-    try {
-      if (trainingPlan.weeks.length === 0) {
-        throw new Error(t("exportPdfNoPlan"));
-      }
-      await exportTrainingPlanPdf(trainingPlan, language);
-      setMessage(t("exportPdfSuccess"));
-    } catch (exportError) {
-      console.error(exportError);
-      setError(exportError instanceof Error ? exportError.message : t("exportPdfFailed"));
-    } finally {
-      setLoadingAction(null);
-    }
-  };
+  const [preview, setPreview] = useState<{ report: ReportDocument; plan: TrainingPlan } | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
 
   const handleExportJson = async () => {
     setLoadingAction("export-json");
@@ -515,12 +499,8 @@ export function PlanPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-emerald-700 dark:text-emerald-400">{tNav("plan")}</p>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{t("title")}</h1>
-        </div>
-        <div className="flex max-w-xs flex-col items-stretch gap-2 sm:items-end">
-          <p className="text-xs text-slate-500 sm:text-right dark:text-slate-400">{t("aiEntryDesc")}</p>
           <Link href="/plan/ai" className={buttonVariants()}>
             <Sparkles className="mr-2 h-4 w-4" />
             {t("aiEntry")}
@@ -555,10 +535,18 @@ export function PlanPage() {
                   </Button>
                 </>
               ) : (
-                <Button type="button" variant="outline" onClick={enterEditMode} disabled={isBusy || !hasPlan}>
-                  <Pencil className="mr-2 h-4 w-4" />
-                  {t("editMode")}
-                </Button>
+                hasPlan && <>
+                  <Button type="button" className="min-h-11 rounded-full" disabled={isBusy}
+                    onClick={() => setPreview({ report: planDocument(trainingPlan, language), plan: trainingPlan })}>
+                    <Eye />{t("exportPdf")}
+                  </Button>
+                  <Button type="button" className="min-h-11 rounded-full" variant="outline" onClick={enterEditMode} disabled={isBusy}>
+                    <Pencil />{t("editMode")}
+                  </Button>
+                  {preview && preview.plan === trainingPlan && (
+                    <ReportPreview kind="plan" report={preview.report} owner={trainingPlan.userId} onClose={closePreview} />
+                  )}
+                </>
               )}
             </div>
 
@@ -839,13 +827,6 @@ export function PlanPage() {
             <CardDescription>{t("manageDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Link
-              href="/plan/ai"
-              className="inline-flex h-10 w-full items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              {t("aiEntry")}
-            </Link>
-
             <div className="space-y-2">
               <Label htmlFor="plan-name">{t("planName")}</Label>
               <Input id="plan-name" value={planName} onChange={(event) => setPlanName(event.target.value)} />
@@ -886,30 +867,18 @@ export function PlanPage() {
               {loadingAction === "create" ? t("creating") : t("createBlank")}
             </Button>
 
-            <Button
-              type="button"
-              className="w-full"
-              onClick={handleExportPdf}
-              disabled={isBusy || !hasPlan}
-            >
-              {renderLoadingIcon(loadingAction === "export-pdf")}
-              <Download className="mr-2 h-4 w-4" />
-              {loadingAction === "export-pdf" ? t("exportingPdf") : t("exportPdf")}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={handleExportJson}
-              disabled={isBusy}
-            >
-              {renderLoadingIcon(loadingAction === "export-json")}
-              <FileJson className="mr-2 h-4 w-4" />
-              {loadingAction === "export-json" ? t("exportingJson") : t("exportCurrent")}
-            </Button>
-
-            {!hasPlan ? <p className="text-xs text-slate-500 dark:text-slate-400">{t("exportPdfNoPlan")}</p> : null}
+            {hasPlan && !isEditMode && (
+              <details>
+                <summary className="cursor-pointer py-2 text-sm text-muted-foreground">
+                  {language === "en" ? "Plan backup" : "计划备份"}
+                </summary>
+                <Button type="button" variant="outline" className="mt-2 w-full" onClick={handleExportJson} disabled={isBusy}>
+                  {renderLoadingIcon(loadingAction === "export-json")}
+                  <FileJson className="size-4" />
+                  {loadingAction === "export-json" ? t("exportingJson") : t("exportCurrent")}
+                </Button>
+              </details>
+            )}
 
             {trainingPlanList.length > 0 ? (
               <div className="space-y-2">

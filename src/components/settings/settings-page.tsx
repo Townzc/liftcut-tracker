@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Download, LoaderCircle, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, LoaderCircle, Trash2, Upload } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { AccountDeletionLink } from "@/components/auth/account-deletion-page";
@@ -23,10 +23,10 @@ import {
 } from "@/components/ui/select";
 import { normalizeActionError } from "@/lib/error-utils";
 import { getDefaultAvailableEquipment, isDefaultAvailableEquipment } from "@/lib/demo-data";
-import { downloadJson } from "@/lib/import-export";
+import { DataExport } from "@/components/settings/data-export";
 import { userSettingsSchema } from "@liftcut/core/schemas";
 import { cn } from "@/lib/utils";
-import { clearUserAvatar, exportUserData, uploadUserAvatar } from "@/services/data-repository";
+import { clearUserAvatar, uploadUserAvatar } from "@/services/data-repository";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import { useUIStore, type ThemeMode } from "@/store/use-ui-store";
 import type { AppLocale, UserSettings } from "@liftcut/core/types";
@@ -36,7 +36,6 @@ type SettingsAction =
   | "upload-avatar"
   | "remove-avatar"
   | "save"
-  | "export-data"
   | "language"
   | "logout"
   | "reset";
@@ -55,7 +54,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
   const ensureUserId = useTrackerStore((state) => state.ensureUserId);
   const updateSettings = useTrackerStore((state) => state.updateSettings);
   const resetAllData = useTrackerStore((state) => state.resetAllData);
-  const getSnapshot = useTrackerStore((state) => state.getSnapshot);
 
   const {
     user,
@@ -90,13 +88,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
     setDisplayName(authMode === "guest" ? tGuest("badge") : profile?.displayName || fallback);
   }, [authMode, profile?.displayName, profile?.email, tGuest, user?.email]);
 
-  const weeklyLossHint = useMemo(
-    () =>
-      draft.targetWeeklyLossMin <= draft.targetWeeklyLossMax
-        ? t("rangeOk")
-        : t("rangeInvalid"),
-    [draft.targetWeeklyLossMax, draft.targetWeeklyLossMin, t],
-  );
   const genderOptions = useMemo<Array<{ value: UserSettings["gender"]; label: string }>>(
     () => [
       { value: "male", label: t("genderMale") },
@@ -291,37 +282,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
     }
   };
 
-  const handleExportAllData = async () => {
-    setLoadingAction("export-data");
-    clearFeedback();
-
-    try {
-      if (authMode === "guest") {
-        const snapshot = getSnapshot();
-        const date = new Date().toISOString().slice(0, 10);
-        downloadJson(`liftcut-guest-backup-${date}.json`, snapshot);
-        setMessage(tGuest("exportGuestSuccess"));
-        return;
-      }
-
-      const resolvedUserId = await ensureUserId();
-      const snapshot = await exportUserData(resolvedUserId);
-      const date = new Date().toISOString().slice(0, 10);
-      downloadJson(`liftcut-backup-${date}.json`, snapshot);
-      setMessage(t("exportDataSuccess"));
-    } catch (exportError) {
-      console.error(exportError);
-      setError(
-        normalizeActionError(exportError, {
-          fallback: t("exportDataFailed"),
-          authMessage: t("authRequired"),
-        }),
-      );
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
   const handleLanguageChange = async (nextLanguage: AppLocale) => {
     setLoadingAction("language");
     clearFeedback();
@@ -380,6 +340,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
   };
 
   const handleClear = async () => {
+    if (authMode !== "guest" || useTrackerStore.getState().authMode !== "guest") return;
     if (!confirmClear) {
       setConfirmClear(true);
       return;
@@ -409,15 +370,11 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
   const isBusy = loadingAction !== null || trackerLoading;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pt-6">
+    <div className="mx-auto max-w-2xl space-y-4 pt-1 sm:pt-4">
       <Link href="/settings" prefetch className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4"/>{t("title")}</Link>
-      <h1 className="text-2xl font-medium">{t(section==="account"?"identityTitle":section==="profile"?"profileTitle":section==="data"?"planAndExportTitle":"theme")}</h1>
+      <h1 className="text-2xl font-medium">{t(section==="account"?"identityTitle":section==="profile"?"profileTitle":section==="data"?"planAndExportTitle":"appearanceTitle")}</h1>
 
-      {section==="account"&&<Card className="bg-transparent ring-0 shadow-none">
-        <CardHeader>
-          <CardTitle className="text-base">{t("identityTitle")}</CardTitle>
-          <CardDescription>{t("identityDesc")}</CardDescription>
-        </CardHeader>
+      {section==="account"&&authMode==="authenticated"&&<Card className="bg-transparent ring-0 shadow-none">
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-4">
             <UserAvatar
@@ -431,7 +388,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isBusy || loadingAction === "upload-avatar" || authMode === "guest"}
+                  disabled={isBusy || loadingAction === "upload-avatar"}
                   onClick={() => avatarInputRef.current?.click()}
                 >
                   {loadingAction === "upload-avatar" ? (
@@ -444,7 +401,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isBusy || !profile?.avatarUrl || authMode === "guest"}
+                  disabled={isBusy || !profile?.avatarUrl}
                   onClick={handleAvatarRemove}
                 >
                   {loadingAction === "remove-avatar" ? (
@@ -458,9 +415,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {t("avatarInvalidType")} {t("avatarTooLarge")}
               </p>
-              {authMode === "guest" ? (
-                <p className="text-xs text-amber-700 dark:text-amber-400">{tGuest("guestAvatarDisabled")}</p>
-              ) : null}
             </div>
           </div>
 
@@ -493,7 +447,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
             {loadingAction === "save-profile" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
             {loadingAction === "save-profile" ? t("profileSaving") : t("profileSave")}
           </Button>
-          {user && authMode === "authenticated" && <AccountDeletionLink />}
+          {user && <AccountDeletionLink />}
         </CardContent>
       </Card>}
 
@@ -512,10 +466,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
       ) : null}
 
       {section==="profile"&&<Card className="bg-transparent ring-0 shadow-none">
-        <CardHeader>
-          <CardTitle className="text-base">{t("profileTitle")}</CardTitle>
-          <CardDescription>{t("profileDesc")}</CardDescription>
-        </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
           <div className="space-y-1">
             <Label>{t("gender")}</Label>
@@ -723,13 +673,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
 
       <div className="flex flex-col gap-6">
         {(section==="preferences"||section==="account")&&<Card className="bg-transparent ring-0 shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">{t(section==="account"?"accountTitle":"language")}</CardTitle>
-          </CardHeader>
           <CardContent className="space-y-3">
-            {section==="account"&&<p className="rounded-md border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
-              {email}
-            </p>}
             {section==="preferences"&&<>
             <div className="space-y-1">
               <Label>{t("language")}</Label>
@@ -787,46 +731,38 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
           </CardContent>
         </Card>}
 
-        {section==="data"&&<Card className="bg-transparent ring-0 shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">{t("planAndExportTitle")}</CardTitle>
-            <CardDescription>{t("planAndExportDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Button variant="outline" className="w-full" onClick={handleExportAllData} disabled={isBusy}>
-              {loadingAction === "export-data" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              {loadingAction === "export-data" ? t("exportingData") : t("exportAll")}
-            </Button>
-
-          </CardContent>
-        </Card>}
-
-        {section==="data"&&authMode === "guest" && <Card className="bg-transparent ring-0 shadow-none">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base text-rose-800 dark:text-rose-300">
-              <AlertTriangle className="h-4 w-4" />
-              {t("dangerTitle")}
-            </CardTitle>
-            <CardDescription className="text-rose-700 dark:text-rose-400">
-              {t("dangerDesc")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Button variant="destructive" className="w-full" onClick={handleClear} disabled={isBusy && loadingAction !== "reset"}>
-              {loadingAction === "reset" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {loadingAction === "reset" ? t("resetting") : confirmClear ? t("resetConfirm") : t("reset")}
-            </Button>
-            {confirmClear ? (
-              <Button variant="outline" className="w-full" onClick={() => setConfirmClear(false)} disabled={isBusy}>
-                {tCommon("cancel")}
-              </Button>
-            ) : null}
-            <p className="text-xs text-rose-700 dark:text-rose-400">{t("status", { value: weeklyLossHint })}</p>
-          </CardContent>
-        </Card>}
+        {section === "data" && (authMode === "guest" || user) && (
+          <DataExport key={user?.id ?? authMode} owner={user?.id ?? null} disabled={isBusy} onCollapse={() => setConfirmClear(false)}>
+            {authMode === "guest" && (
+              <div className="mt-5 border-t pt-3">
+                {confirmClear ? (
+                  <>
+                    <h2 className="flex items-center gap-2 font-medium text-destructive">
+                      <AlertTriangle className="size-4" />{t("dangerTitle")}
+                    </h2>
+                    <p className="my-3 text-sm leading-6" role="alert">{t("dangerDesc")}</p>
+                    <div className="flex flex-wrap gap-3">
+                      <Button variant="outline" className="h-11 rounded-full" onClick={() => setConfirmClear(false)} disabled={isBusy}>
+                        {tCommon("cancel")}
+                      </Button>
+                      <Button variant="destructive" className="h-11 rounded-full" onClick={handleClear} disabled={isBusy}>
+                        {loadingAction === "reset" && <LoaderCircle className="animate-spin" />}
+                        {loadingAction === "reset" ? t("resetting") : t("resetConfirm")}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <Button variant="ghost" className="h-11 rounded-full text-destructive" onClick={handleClear} disabled={isBusy}>
+                    <Trash2 />{t("reset")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </DataExport>
+        )}
       </div>
 
-      {message ? <p className="text-sm text-emerald-700 dark:text-emerald-400">{message}</p> : null}
+      {message ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{message}</p> : null}
       {error ? <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p> : null}
     </div>
   );

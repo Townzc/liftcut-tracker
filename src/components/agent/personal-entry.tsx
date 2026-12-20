@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { entryLines, personalEntrySchema, type PersonalEntry } from "@/lib/personal-records";
 import { toDateString } from "@/lib/date";
+import { useTrackerStore } from "@/store/use-tracker-store";
 import { usePersonalRecords } from "./personal-records-provider";
 
 export function RecordSyncStatus() {
@@ -24,6 +25,11 @@ export function RecordSyncStatus() {
 
 export function PersonalEntryForm() {
   const en = useLocale() === "en", {canWrite,guest,submit,pending,error} = usePersonalRecords();
+  const needsPlan = useTrackerStore(state => guest && (!state.trainingPlan.isActive ||
+    !state.trainingPlan.weeks.some(week => week.days.some(day => day.exercises.length > 0))));
+  const workoutLink = needsPlan ? "/plan" : guest ? "/workout" : "/today";
+  const workoutLabel = needsPlan ? (en ? "Set up a plan" : "设置训练计划") :
+    guest ? (en ? "Local workout" : "训练（本机）") : (en ? "Log a workout" : "补充训练");
   const [kind,setKind] = useState("body"), [date,setDate] = useState(()=>toDateString(new Date()));
   const [weight,setWeight] = useState(""), [waist,setWaist] = useState(""), [foodName,setFoodName] = useState("");
   const [calories,setCalories] = useState(""), [protein,setProtein] = useState(""), [mealType,setMealType] = useState("lunch");
@@ -42,9 +48,9 @@ export function PersonalEntryForm() {
     } finally {flight.current=false;}
   }
   if (!canWrite) return <p className="py-4 text-sm text-muted-foreground">{en ? "Sign in to record and sync your data." : "登录后即可补录并同步数据。"} <Link href="/login" className="underline">{en ? "Sign in" : "去登录"}</Link></p>;
-  return <form onSubmit={save} className="space-y-5 pt-5" data-testid="personal-entry-form">
-    <div className="flex flex-wrap gap-2">{[["body",en?"Body":"身体数据"],["food",en?"Food":"饮食记录"]].map(([id,label])=><Button type="button" key={id} variant={kind === id ? "secondary" : "ghost"} onClick={()=>{setKind(id);setMessage("");}} aria-pressed={kind===id} className="min-h-10 rounded-full px-4">{label}</Button>)}
-      <Link href="/today" className="inline-flex min-h-10 items-center gap-1 px-4 text-sm">{en ? "Log a workout" : "补充训练"}<ArrowUpRight className="size-3.5" /></Link></div>
+  return <form onSubmit={save} className="space-y-5 pt-2" data-testid="personal-entry-form">
+    <div className="flex flex-wrap gap-1">{[["body",en?"Body":"身体数据"],["food",en?"Food":"饮食记录"]].map(([id,label])=><Button type="button" key={id} variant={kind === id ? "secondary" : "ghost"} onClick={()=>{setKind(id);setMessage("");}} aria-pressed={kind===id} className="min-h-11 rounded-full px-3">{label}</Button>)}
+      <Link href={workoutLink} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm">{workoutLabel}<ArrowUpRight className="size-3.5" /></Link></div>
     <label className="block space-y-2 text-sm">{en ? "Date" : "记录日期"}<Input type="date" value={date} onChange={e=>setDate(e.target.value)} required className="h-11" /></label>
     {kind === "body" ? <div className="grid grid-cols-2 gap-4">
       <label className="space-y-2 text-sm">{en ? "Weight (kg)" : "体重（kg）"}<Input type="number" min="0.1" max="500" step="any" inputMode="decimal" value={weight} onChange={e=>setWeight(e.target.value)} placeholder="—" className="h-11" /></label>

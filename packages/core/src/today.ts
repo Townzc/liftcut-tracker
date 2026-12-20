@@ -57,6 +57,7 @@ export function sessionsToWorkoutLogs(sessions: Session[]): WorkoutLog[] {
     createdAt: s.startedAt,
     exercises: s.sets.filter(r => r.status === "done").map(r => ({ id: r.id, workoutLogId: s.id,
       exercisePlanId: r.planExerciseId, name: r.exerciseName, actualWeight: r.weightKg, actualReps: r.reps,
+      ...(r.perHandLoad ? { perHandLoad: r.perHandLoad } : {}),
       actualRpe: r.rpe, completed: true, recordedSets: 1, setIndex: r.setIndex })),
   }));
 }

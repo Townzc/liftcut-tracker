@@ -1,5 +1,15 @@
 # 产品日志
 
+## 2026-12-20 · Web report preview, PDF download and guest workout flow
+
+- Simplified Home and Settings. Guests can log a selected training day locally and reopen it. Hidden account-only profile edits and folded backups keep the main actions visible.
+- Added bilingual report and saved-plan previews with local PDF generation. Reports share the preview rows, preserve unknowns and per-hand units, and exclude goals, chat, account fields and undone entries. Added a reproducible OFL font subset.
+- Included guest entries and undo history in backup, fixed confirmed guest reset, and tested owner checks, incomplete reads, pagination and a 2,240-exercise plan.
+- Ran 343 root and 64 mobile tests, type checks, lint (two existing research warnings), production build and git diff checks. Next 16.4.1 still warns about security on the successful retry.
+- Local browser checks passed on Chromium (37) and WebKit (4). Three local GoTrue cases skipped without the isolated fixture. An additional synthetic check compared mobile and desktop previews with actual downloaded PDF text.
+- Synthetic rules matched 150/150. The 48-case review replay matched its baselines, but a separate test swapping all 16 target exercises exposed a scoring gap. An extra set can also invalidate later rule inputs.
+- No production writes, external email, paid inference, native signing or Store submission. Next steps include authenticated acceptance, fixing the evaluation and sync gaps, patching Next and testing a signed build.
+
 ## 2026-10-28 · Bound CI native artifact downloads without skipping checksums
 
 - RN 0.88's unbounded curl download spent 25 minutes receiving 11% of a 30 MB artifact before HTTP/2 failed. CI now prepares only four exact SHA-256-pinned dependency scripts with HTTP/1.1, connection/transfer/low-speed limits and bounded retries; official URLs and TLS verification stay unchanged.

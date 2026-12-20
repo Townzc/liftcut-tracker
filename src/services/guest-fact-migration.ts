@@ -1,8 +1,29 @@
 import type {AppDataSnapshot} from "@liftcut/core/types";
 import {personalEntrySchema,guestFactsSchema,type PersonalEntry} from "@/lib/personal-records";
-import {activeGuestFacts,guestWorkspace,saveGuestCommand,clearImportedGuestFacts,nextGuestWorkspace} from "@/lib/guest-records";
+import {activeGuestFacts,guestWorkspace,saveGuestCommand,clearImportedGuestFacts,nextGuestWorkspace,GUEST_RECORD_PREFIX,GUEST_RECORD_EVENT} from "@/lib/guest-records";
 import {ensureGuestSession} from "@/lib/guest-client";
 const legacyPrefix="liftcut-guest-legacy-fact-v1:",journalKey="liftcut-guest-import-v1";
+
+/** Called only after a confirmed guest reset. Reset the legacy snapshot first
+ * so listeners cannot stage its old entries again when they receive the event. */
+export function resetGuestRecords() {
+  const keys = Object.keys(localStorage).filter(key =>
+    key === journalKey || key.startsWith(legacyPrefix) || key.startsWith(GUEST_RECORD_PREFIX));
+  for (const key of keys) localStorage.removeItem(key);
+  nextGuestWorkspace();
+  window.dispatchEvent(new Event(GUEST_RECORD_EVENT));
+}
+
+/** Read the existing legacy key → local event ID links without staging an import. */
+export function guestFactMirrors(): ReadonlyMap<string, string> {
+  const links = new Map<string, string>();
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(legacyPrefix)) continue;
+    const id = localStorage.getItem(key);
+    if (id && id !== "imported") links.set(key.slice(legacyPrefix.length), id);
+  }
+  return links;
+}
 
 /** Adapt actual legacy records only. Settings and plan targets are never facts.
  * Mappings persist so a response-loss retry or a later login cannot clone them. */
