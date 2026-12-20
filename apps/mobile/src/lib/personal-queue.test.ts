@@ -97,6 +97,10 @@ test("HTTP status alone is not a receipt, and account switches or disabled route
   assert.equal(await personalResponseStatus(Response.json(receipt), bytes), 200);
   assert.equal(await personalResponseStatus(Response.json({ error: "ACCOUNT_CHANGED" }, { status: 409 }), bytes), 401);
   assert.equal(await personalResponseStatus(Response.json({ error: "NOT_OPEN" }, { status: 404 }), bytes), 503);
+  for (const status of [400,404,409]) {
+    assert.equal(await personalResponseStatus(new Response("<html>Proxy</html>", { status }), bytes), 503);
+    assert.equal(await personalResponseStatus(Response.json({ error: "UNEXPECTED" }, { status }), bytes), 503);
+  }
   assert.equal(await personalResponseStatus(Response.json({ error: "CONTENT_CONFLICT" }, { status: 409 }), bytes), 409);
 });
 

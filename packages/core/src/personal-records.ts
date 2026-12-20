@@ -28,6 +28,29 @@ export type PersonalRecord = { id: string; entry: PersonalEntry; source: "manual
   text: string; createdAt: string; undo: {id: string; createdAt: string} | null;
   model?:{provider:string;model:string;sourceTexts:string[];version:"coach-v1"} };
 
+// A small structural type keeps the shared core independent of DOM and native fetch types.
+type PersonalResponse = { readonly ok: boolean; readonly status: number; json(): Promise<unknown> };
+
+/** A redirected login page or an unrelated 2xx response is never a write receipt. */
+export async function personalResponseStatus(response: PersonalResponse, body: string): Promise<number> {
+  if (!response.ok && ![400, 404, 409].includes(response.status)) return response.status;
+  const data = await response.json().catch(() => null);
+  const value = data && typeof data === "object" ? data as Record<string, unknown> : null;
+  if (!response.ok) {
+    if (value?.error === "ACCOUNT_CHANGED") return 401;
+    // A hosting error, a disabled route, or an unrelated proxy response is retryable.
+    if (response.status === 400 && value?.error === "INVALID_REQUEST") return 400;
+    if (response.status === 404 && value?.error === "NOT_FOUND") return 404;
+    if (response.status === 409 && typeof value?.error === "string" && ["CONTENT_CONFLICT", "DRAFT_MISMATCH", "MODEL_PROPOSAL_INVALID_OR_EXPIRED",
+      "ALREADY_VOIDED"].includes(value?.error)) return 409;
+    return 503;
+  }
+  const request = personalCommandSchema.parse(JSON.parse(body));
+  const record = request.action === "create" ? request.id : request.recordId;
+  return value?.id === request.id && value.action === request.action && value.recordId === record
+    && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt)) ? 200 : 503;
+}
+
 /** Only confirmed local facts cross the guest boundary. No executable commands/proofs. */
 export const guestFactSchema=z.object({id:z.uuid(),entry:personalEntrySchema,source:z.enum(["manual","conversation"]),
   text:z.string().max(400),createdAt:z.iso.datetime(),undo:z.null()}).strict();

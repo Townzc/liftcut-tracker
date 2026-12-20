@@ -149,3 +149,93 @@ test("failed legacy reads, failed new-history reads and offline queries never be
   await context.setOffline(false);
   expect((await page.request.get("/api/workout-sessions/history",{headers:{"X-Workout-Owner":"22222222-2222-4222-8222-222222222222"}})).status()).toBe(409);
 });
+
+test("a wrong 200 receipt or switched account retains the exact request until the original owner retries", async ({ page }) => {
+  await login(page);
+  await page.getByText("手动补充一条数据", { exact: true }).click();
+  await page.getByLabel("体重（kg）", { exact: true }).fill("73.6");
+  const sent: string[] = [];
+  let switched = false;
+  await page.route("**/api/personal-records", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent.push(route.request().postData()!);
+    if (switched) return route.fulfill({ status: 409, json: { error: "ACCOUNT_CHANGED" } });
+    const actual = await route.fetch();
+    expect(actual.status()).toBe(200);
+    return route.fulfill({ status: 200, json: { ...await actual.json(), recordId: randomUUID() } });
+  });
+  const status = page.getByTestId("personal-sync");
+  await page.getByRole("button", { name: "保存补录", exact: true }).click();
+  await expect(status).toContainText("同步结果尚未确认");
+  expect(await entries(page)).toHaveLength(1);
+  switched = true;
+  await status.getByRole("button", { name: "重试补录同步" }).click();
+  await expect(status).toContainText("请重新登录");
+  await expect(status.getByText("移除被拒绝的请求")).toHaveCount(0);
+  expect(new Set(sent).size).toBe(1);
+  const key = "liftcut-personal-v1:" + owner + ":" + JSON.parse(sent[0]).id;
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(sent[0]);
+  await page.unroute("**/api/personal-records");
+  await status.getByRole("button", { name: "重试补录同步" }).click();
+  await expect(status).toHaveCount(0);
+  await expect(page.getByTestId("personal-receipts")).toContainText("73.6");
+  expect(await entries(page)).toHaveLength(1);
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+});
+
+test("a rejected supplement can be reviewed after restart, cancelled and removed without losing the next one", async ({ page }) => {
+  await login(page);
+  const date = "2026-10-18";
+  const [id, tail] = [randomUUID(), randomUUID()].sort();
+  const pending = (id: string, weightKg: number, source: string) => ({
+    id, action: "create", source, text: source === "manual" ? "" : "记录体重 54.1 kg", anchorDate: date,
+    entry: { kind:"body", date, weightKg, waistCm:null },
+  });
+  const queue = [pending(id, 72.8, "conversation"), pending(tail, 72.9, "manual")];
+  await page.evaluate(({ owner, queue }) => {
+    for (const item of queue) localStorage.setItem("liftcut-personal-v1:" + owner + ":" + item.id, JSON.stringify(item));
+  }, { owner, queue });
+  const sent: string[] = [];
+  page.on("request", request => {
+    if (request.method()==="POST" && request.url().endsWith("/api/personal-records")) sent.push(request.postDataJSON().id);
+  });
+  const status = page.getByTestId("personal-sync");
+  await page.reload();
+  await expect(status).toContainText("未获通过");
+  await expect(status).toContainText("72.8");
+  await page.reload();
+  await expect(status).toContainText("72.8");
+  const discard = status.getByRole("button", { name: "移除被拒绝的请求" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await discard.click();
+  await expect(discard).toBeVisible();
+  expect(await entries(page)).toEqual([]);
+  expect(sent).toEqual([id]);
+  page.once("dialog", dialog => dialog.accept());
+  await discard.click();
+  await expect(status).toHaveCount(0);
+  expect(sent).toEqual([id, tail]);
+  expect((await entries(page)).map((row: { id: string }) => row.id)).toEqual([tail]);
+  await expect(page.getByTestId("personal-receipts")).toContainText("72.9");
+});
+
+test("an entry queued while history is loading is sent as soon as that read settles", async ({ page }) => {
+  await login(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let blocked = false;
+  await page.route("**/api/personal-records", async route => {
+    if (route.request().method() === "GET" && !blocked) { blocked = true; await gate; }
+    await route.continue();
+  });
+  await page.reload();
+  await expect.poll(() => blocked).toBe(true);
+  try {
+    await page.getByText("手动补充一条数据", { exact: true }).click();
+    await page.getByLabel("体重（kg）", { exact: true }).fill("71.8");
+    await page.getByRole("button", { name: "保存补录", exact: true }).click();
+    await expect(page.getByTestId("personal-sync")).toContainText("待同步");
+  } finally { release(); }
+  await expect(page.getByTestId("personal-receipts")).toContainText("71.8");
+  expect(await entries(page)).toHaveLength(1);
+});

@@ -13,12 +13,18 @@ import { usePersonalRecords } from "./personal-records-provider";
 export function RecordSyncStatus() {
   const {pending,error,retry,discard} = usePersonalRecords(), en = useLocale() === "en";
   if (!pending.length && !error) return null;
+  const rejected = pending.find(item => item.rejected);
   const labels: Record<string,string> = en ? {auth:"Sign in again to sync your entries.",conflict:"This entry could not be saved. Review it before removing the pending request.",storage:"Could not save on this device. Nothing was sent.",load:"Records could not be loaded.",unavailable:"Recording is not available yet.",retry:"Sync is unconfirmed. Retry safely with the same request."} :
     {auth:"请重新登录后同步。",conflict:"这条补录未获通过。核对后可移除待发送请求。",storage:"无法在本机保存，未发送数据。",load:"记录暂时无法读取。",unavailable:"补录功能暂未开放。",retry:"同步结果尚未确认，可以安全重试。"};
   return <div className="space-y-2 rounded-2xl border p-4 text-sm" role="status" data-testid="personal-sync">
     <p>{error ? labels[error] : en ? `${pending.length} entries waiting to sync` : `${pending.length} 条补录待同步`}</p>
-    <div className="flex gap-3"><Button variant="outline" onClick={retry}>{en ? "Retry" : "重试补录同步"}</Button>
-      {error === "conflict" && <Button variant="ghost" onClick={discard}>{en ? "Remove rejected request" : "移除被拒绝的请求"}</Button>}
+    {rejected && (rejected.command?.action === "create" ? <EntryPreview entry={rejected.command.entry} /> :
+      <p>{rejected.command ? (en ? "Pending undo" : "待同步的撤销操作") : (en ? "Unreadable local request" : "无法读取的本机请求")}</p>)}
+    <div className="flex flex-wrap gap-3">{!rejected && <Button variant="outline" onClick={retry}>{en ? "Retry" : "重试补录同步"}</Button>}
+      {rejected && <Button variant="outline" onClick={() => {
+        if (window.confirm(en ? "Remove only this rejected request from this device? Saved entries will stay." :
+          "只移除这条未通过的本机请求？已保存的记录会保留。")) discard(rejected);
+      }}>{en ? "Remove rejected request" : "移除被拒绝的请求"}</Button>}
       {error === "auth" && <Link href="/login" className="underline">{en ? "Sign in" : "登录"}</Link>}</div>
   </div>;
 }

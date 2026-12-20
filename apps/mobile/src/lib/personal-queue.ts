@@ -11,20 +11,7 @@ const prefix = (owner: string) => `liftcut-personal-v1:${owner}:`;
 // unmarked v1 values are still the original request bytes and are sent unchanged.
 const rejected = "rejected-v1:";
 
-/** A redirected login page or an unrelated 2xx response is never a write receipt. */
-export async function personalResponseStatus(response: Response, body: string): Promise<number> {
-  if (!response.ok && ![404, 409].includes(response.status)) return response.status;
-  const value = await response.json().catch(() => null);
-  if (!response.ok) {
-    if (value?.error === "ACCOUNT_CHANGED") return 401;
-    if (value?.error === "NOT_OPEN" || !value?.error) return 503;
-    return response.status;
-  }
-  const request = personalCommandSchema.parse(JSON.parse(body));
-  const record = request.action === "create" ? request.id : request.recordId;
-  return value?.id === request.id && value.action === request.action && value.recordId === record
-    && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt)) ? 200 : 503;
-}
+export { personalResponseStatus } from "@liftcut/core/personal-records";
 
 /** Each confirmed command keeps its UUID and original bytes until a matching receipt
  * or the owner's explicit decision about that exact rejected command. */
