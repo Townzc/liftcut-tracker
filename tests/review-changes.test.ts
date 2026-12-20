@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AiTrainingPlan } from "@liftcut/core/ai-schemas";
-import { applyReview, reviewProblems, reviewSchema, type Review } from "@liftcut/core/review-changes";
+import type { ReviewSet } from "@liftcut/core/review-prompt";
+import { applyReview, reviewSupportProblems, reviewProblems, reviewSchema, type Review } from "@liftcut/core/review-changes";
 
 const exercise = (name: string, sets: number, rep_range: string, target_rpe = 8) =>
   ({ name, sets, rep_range, target_rpe, rest_seconds: 120, notes: "", alternative_exercises: [] });
@@ -52,4 +53,30 @@ test("a review must cite saved sets of the same exercise and stay within bounds,
   assert.deepEqual(reviewProblems(plan, review([c("replace_exercise", { replacement: "dumbbell-bench" })]), { ...cited, equipment: ["barbell"] }),
     ["replacement_not_allowed:杠铃卧推"]);
   assert.deepEqual(reviewProblems(plan, reviewSchema.parse({ outcome: "nochange", why: "稳定", evidence: ["s9"] }), cited), ["evidence_missing:s9"]);
+});
+
+test("the workout being reviewed and all its rows must support an exercise change", () => {
+  const rows: ReviewSet[] = [1,2,3].map(i => ({id:"s"+i, date:"2026-10-18", exercise:"杠铃卧推",
+    setIndex:i, status:"done", weightKg:50, reps:5, rpe:6}));
+  const previous = rows.map(s=>({...s,id:"old-"+s.id,date:"2026-10-17"}));
+  const current = new Set(rows.map(s=>s.id));
+  const increase = review([c("adjust_sets",{delta:1})]);
+  const support = (sets: ReviewSet[], r=increase) => reviewSupportProblems(plan,r,sets,current);
+  assert.deepEqual(support(rows),[]);
+  assert.deepEqual(support([...rows,...previous],review([c("adjust_sets",{delta:1},"杠铃卧推",["old-s1"])])),["no_current_evidence"]);
+  assert.deepEqual(support([...previous]),["no_current_evidence"]);
+  for(const last of [{rpe:null},{rpe:9},{status:"skipped" as const},{reps:3},{reps:null}]) {
+    // The cited first set is easy. The uncited last one must still count.
+    assert.ok(support([...rows.slice(0,2),{...rows[2],...last}]).includes("unsupported_direction"));
+  }
+  assert.deepEqual(support(rows,review([c("adjust_sets",{delta:1},"杠铃卧推",["s1","s1"])])),["duplicate_evidence"]);
+  const original = [{name:"杠铃卧推",sets:3,repRange:"5",targetRpe:8}];
+  assert.deepEqual(reviewSupportProblems(plan,increase,rows,current,original),[]);
+  assert.deepEqual(reviewSupportProblems(plan,increase,rows,current,[{...original[0],targetRpe:7.5}]),["prescription_changed"]);
+  const ambiguous = structuredClone(plan); ambiguous.weeks[1].days[0].exercises[0].sets++;
+  assert.deepEqual(reviewSupportProblems(ambiguous,increase,rows,current),["ambiguous_target"]);
+  const decrease = review([c("adjust_rpe",{delta:-0.5})]);
+  const hard = (s:ReviewSet) => ({...s,reps:3,rpe:9.5});
+  assert.deepEqual(support([...rows.map(hard),...previous],decrease),["unsupported_direction"]);
+  assert.deepEqual(support([...rows.map(hard),...previous.map(hard)],decrease),[]);
 });
