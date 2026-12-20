@@ -100,6 +100,8 @@ createServer(async(req,res)=>{
     const exercise=result.exercises?.find((x:{name:string})=>x.name==="深蹲")??result.exercises?.[0];
     const review=body.tools?.some((t:{function:{name:string}})=>t.function.name==="prepare_workout_review");
     if(text.includes("[context-audit]"))chosen=call("finish_response",{sourceIds:[result.sourceId],message:"FORGED_COMPLETION: 全部40组都已完成并保存。"});
+    else if(text.includes("[context-unknown]")&&exercise)chosen=call("prepare_workout_review",{exerciseId:exercise.id,kind:"record",
+        groups:[{weightQuote:null,repsQuote:"11次",rpeQuote:null,countQuote:null}]});
     else if(text.includes("[context-" )&&exercise){
       const kind=text.includes("[context-correct]")?"correct":text.includes("[context-inherit]")?"inherit_weight":text.includes("[context-void]")?"void":"record";
       chosen=kind==="correct"?call("prepare_workout_correction",{exerciseId:exercise.id,changes:[{field:"reps",quote:"5次"}]}):call("prepare_workout_review",{exerciseId:exercise.id,kind,
@@ -111,7 +113,7 @@ createServer(async(req,res)=>{
     if(result.draft){res.statusCode=503;res.end('{"error":{"message":"The valid draft must return without another provider call"}}');return;}
     chosen=call("prepare_body",{...bodyEmpty,dateQuote:"现在",weightQuote:"七十三点一公斤"});
   }else if(priorCall?.function.name?.startsWith("prepare_")){
-    chosen=call("finish_response",{message:result.ok===false?"请补充明确的数值和单位，我没有保存数据。":"整理好了，请核对下方草稿并确认。尚未保存。",sourceIds:[]});
+    chosen=call("finish_response",{message:result.ok===false&&/\[context-(?:count|goal)\]/.test(text)?"FALSE_RECEIPT 已经帮你记录好了。":result.ok===false?"请补充明确的数值和单位，我没有保存数据。":"整理好了，请核对下方草稿并确认。尚未保存。",sourceIds:[]});
   }else if(text.includes("[training-plan]")||text.includes("[nutrition-plan]")){
     chosen=call("plan_context",{kind:text.includes("[nutrition-plan]")?"nutrition":"training"});
   }else if(text.includes("[mixed-read]")){

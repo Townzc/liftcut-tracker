@@ -56,7 +56,7 @@ function literal(span:string,texts:string[]) {
   const value=normalize(span),numberChar=/[0-9零〇一二两三四五六七八九十百千点.]/;
   if(!value)fail("QUOTE_NOT_IN_USER_TEXT");
   if(!texts.some(t=>{
-    try{assertReport(t);}catch{return false;}
+    try{assertActualReport(t);}catch{return false;}
     const text=normalize(t);let at=-1;
     while((at=text.indexOf(value,at+1))>=0){
       // "0 kg" inside "80 kg" and "八" inside "十八" are not reports of 0 or 8.
@@ -92,13 +92,16 @@ export function groundedDate(span:string|null,texts:string[],anchor:string):stri
   if(!z.iso.date().safeParse(date).success || date>anchor)fail("DATE_NEEDS_CLARIFICATION");
   return date;
 }
-function assertReport(text:string) {
+export function assertActualReport(text:string) {
   // User confirmation is still mandatory. Explicit hypothetical/negative reports
   // do not become drafts even when a model ignores its instructions.
-  if(/不要(?:保存|记|录)|别(?:保存|记|录)|不(?:要|用)(?:记|存)|假如|假设|如果|明天|目标|计划|打算|\b(?:hypothetical|tomorrow|goal|plan)\b|do not (?:save|log)|don't (?:save|log)/i.test(text))fail("NOT_AN_ACTUAL_REPORT");
+  const statement=text.normalize("NFKC");
+  if(/(?:不要|不是要|别|不用|不想|不需要)(?:帮我)?(?:保存|记|录|存|算)|假如|假设|如果|明天|目标|计划|打算|准备(?:做|练|要|去)|预计|下次想|想要做|希望能/i.test(statement)
+    || /\b(?:hypothetical|if|tomorrow|goal|target|plan|planning|planned|aiming|will do|going to)\b|(?:do not|don['’]t)\s+(?:save|record|log|count)/i.test(statement))
+    fail("NOT_AN_ACTUAL_REPORT");
 }
 export function groundPersonal(input:unknown,texts:string[],anchor:string):PersonalEntry {
-  const p=personalExtractionSchema.parse(input);assertReport(texts.at(-1)??"");
+  const p=personalExtractionSchema.parse(input);assertActualReport(texts.at(-1)??"");
   const date=groundedDate(p.dateQuote,texts,anchor);
   if(p.kind==="body") {
     if([p.foodQuote,p.mealQuote,p.caloriesQuote,p.proteinQuote].some(v=>v!==null))fail("MIXED_ENTRY");
@@ -111,7 +114,7 @@ export function groundPersonal(input:unknown,texts:string[],anchor:string):Perso
   return personalEntrySchema.parse({kind:"food",date,foodName:p.foodQuote,mealType:meals[meal],calories:measurement(p.caloriesQuote,texts,"calories")?.value??null,protein:measurement(p.proteinQuote,texts,"protein")?.value??null});
 }
 export function groundExercise(input:unknown,texts:string[],anchor:string):PersonalEntry {
-  const p=exerciseExtractionSchema.parse(input),current=texts.at(-1)??"",source=[current];assertReport(current);
+  const p=exerciseExtractionSchema.parse(input),current=texts.at(-1)??"",source=[current];assertActualReport(current);
   literal(p.exerciseQuote,source);
   const values={weightKg:measurement(p.weightQuote,source,"weight")?.value??null,reps:measurement(p.repsQuote,source,"reps")?.value??null,
     sets:measurement(p.setsQuote,source,"sets")?.value??null,rpe:measurement(p.rpeQuote,source,"rpe")?.value??null};
@@ -127,7 +130,7 @@ export function groundPreference(input:unknown,texts:string[],anchor:string):Per
   return personalEntrySchema.parse({kind:"preference",date:anchor,key:p.key,value:p.valueQuote});
 }
 export function groundWorkout(input:unknown,texts:string[],session:Session,selectedExerciseId?:string):{normalizedText:string;draft:LogDraft;exerciseId:string} {
-  const p=workoutExtractionSchema.parse(input),current=texts.at(-1)??"";assertReport(current);
+  const p=workoutExtractionSchema.parse(input),current=texts.at(-1)??"";assertActualReport(current);
   const exercise=session.prescription.exercises.find(e=>e.id===p.exerciseId);if(!exercise)fail("EXERCISE_NOT_FOUND");
   // Current actuals cannot borrow measurements from an earlier turn. Explicit
   // inheritance needs a confirmed-record reference, not a historical quote.

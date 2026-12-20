@@ -62,7 +62,21 @@ export async function runCoach(owner:string,input:CoachRequest,signal:AbortSigna
   const quoted=(args:Record<string,unknown>)=>[...new Set(Object.entries(args).filter(([k])=>/Quotes?$/.test(k)).flatMap(([,v])=>Array.isArray(v)?v:typeof v==="string"?[v]:[]))] as string[];
   const sources:CoachSource[]=[];let proposal:CoachProposal|undefined,session:Session|null=conversation?.session??null,currentSource:CoachSource|undefined;
   let planSnapshot:PlanSnapshot|undefined,workoutRejected=false,workoutFailures=0;
-  const evidencePolicy=conversation?workoutReplyPolicy(input.text):null;
+  const evidencePolicy=conversation?workoutReplyPolicy(input.text,session):null;
+  // A model cannot announce that a refused or unconfirmed entry was saved.
+  // Keep free-form streaming for chat and reads, buffer write-like requests.
+  let rejectedReason:string|undefined;
+  const mayRecord=workoutPendingReport(input.text)||/补录|帮我记|记录一下|记下来|记上|录入|更正|作废|撤销|\b(?:save|log|record|undo|correct)\b/i.test(input.text);
+  const noWriteReply=(reason:string)=>{
+    const en=input.locale==="en";
+    if(reason==="NOT_AN_ACTUAL_REPORT"||reason==="NOT_AN_APPEND_REPORT")
+      return en?"Nothing saved. Only report what you actually did.":"没有保存。需要补记时，请告诉我实际完成的内容。";
+    if(/COUNT|GROUP|SET_|REPS/.test(reason))
+      return en?"Nothing saved. Please give the number of sets and reps in each set.":"没有保存。请补充做了几组、每组几次。";
+    if(conversation?.session)
+      return en?"Nothing saved. Please confirm the exercise, set and actual reps. Unknown weights may stay blank.":"没有保存。请确认动作、组次和实际次数，重量不知道可以留空。";
+    return en?"Nothing saved. Please confirm the entry and include units for any measurements.":"没有保存。请核对要记录的内容，数值请带上单位。";
+  };
   const planStore=()=>new AgentStore(agentPool());
   const readCache=new Map<string,Promise<CoachSource>>(),execution=new CoachExecution();
   let currentRead:Promise<Session|null>|undefined;
@@ -81,7 +95,10 @@ export async function runCoach(owner:string,input:CoachRequest,signal:AbortSigna
     fetch:async(url,options)=>{const start=timer.elapsed();const response=await fetch(url,{...options,redirect:"error"});httpHeadersMs=timer.elapsed()-start;return response;},
     transformRequestBody:body=>config.provider==="deepseek"?{...body,thinking:{type:"disabled"}}:body});
   const ensureTime=()=>{if(signal.aborted)throw new Error("ABORTED");};
-  const proposalError=(error:unknown)=>({ok:false,reason:error instanceof GroundingError?error.message:"DRAFT_NEEDS_CLARIFICATION",instruction:"Ask for explicit missing/corrected details; no entry was saved."});
+  const proposalError=(error:unknown)=>{
+    rejectedReason=error instanceof GroundingError?error.message:"DRAFT_NEEDS_CLARIFICATION";
+    return {ok:false,reason:rejectedReason,instruction:"Ask for explicit missing/corrected details; no entry was saved."};
+  };
   const prepareWorkoutReview=async(args:unknown)=>{
     ensureTime();if(proposal)return {error:"ONE_DRAFT_PER_REPLY"};
     if(!session||!conversation||!input.conversationId)return {error:"START_A_WORKOUT_FIRST"};
@@ -154,7 +171,7 @@ export async function runCoach(owner:string,input:CoachRequest,signal:AbortSigna
   const agent=new ToolLoopAgent({
     model:provider(name),instructions:(smalltalk?smalltalkInstructions(input.locale):instructions(input.locale,anchor))+`
 You have durable, user-confirmed fitness memory separate from chat context. Use read_memory for latest known weight, waist, per-exercise load, and preferences; each value carries its actual date. It is NOT a personal best or a measurement today. Use read_records for historical dates such as two months ago. Do not infer missing measurements or overwrite an old fact.
-For an actual exercise load outside an active workout use prepare_exercise with the literal exercise name and reported values; omitted sets/reps/RPE stay null. Do not require starting a workout for this standalone report. For an active workout use current_workout then the available workout review/correction tool. The standalone prepare_exercise tool is unavailable during an active workout. For explicit fitness preferences or goals the user asks to remember, use prepare_preference. Quote the user's current wording exactly, choose only a fitness category, and require the confirmation card. Never infer preferences or diagnoses; chat alone does not save memory.
+For an actual exercise load outside an active workout use prepare_exercise with the literal exercise name and reported values; omitted sets/reps/RPE stay null. Do not require starting a workout for this standalone report. For an active workout use current_workout then the available workout review/correction tool. If reps are explicit and the user forgot the load, keep weightQuote null and prepare the actual reps. The standalone prepare_exercise tool is unavailable during an active workout. For explicit fitness preferences or goals the user asks to remember, use prepare_preference. Quote the user's current wording exactly, choose only a fitness category, and require the confirmation card. Never infer preferences or diagnoses; chat alone does not save memory.
 For EVERY plan generation or adjustment, plan_context automatically loads a fresh, dated personalization basis. Use personalization.goal, schedule, equipment, diet, precautions, body and recentLoads; do not ask the user to repeat these known details. The current explicit request overrides a stored preference for THIS proposal only; confirmed preferences override older settings. Keep safety/food restrictions unless explicitly resolved. Unclear or incomplete saved text still needs one targeted question. A past load is a dated reference, not today's strength or a prescribed target. Use comparable actual loads conservatively in exercise notes and mention their dates; do not assume a heavier load, missing RPE, complete training volume, or calories burned. For nutrition use dated body data and confirmed goals/restrictions, separate proposed targets from actual intake, and ask only if essential target inputs are truly missing. In summary/reasoning_summary briefly explain which dated facts informed the plan. During a small edit retain unrequested structure and period; do not silently rebuild the whole plan just because memory exists. Reading memory never authorizes a write.\n`+
       (guest?"CURRENT MODE: guest trial. Chat and read ONLY this browser's confirmed local facts, prepare body/food/exercise/preference entries. Confirmation saves locally; login then explicit import syncs to an account. No account data, saved active plans, plan activation or workout sessions are available. You can discuss suggested plans, but activating a persistent plan requires signing in. Guest chat is session-local; private browsing/clearing data can erase it. Do not claim cloud chat storage or that you can recover missing browser data.":"CURRENT MODE: authenticated account.")+`
 Recording semantics: Only a confirmed database row is a saved actual. Missing records mean NOT RECORDED, never NOT PERFORMED. Even if a user reports completion, missing set quantities require clarification, not a claim of non-performance. Uncertain words (好像/大概/应该/左右/maybe) apply in your prose too: do not turn an uncertain count or RPE into a definite fact or claim it has been remembered/saved. State which value remains uncertain and ask a targeted question; unknown weight may remain null. A pending statement is NOT a confirmed focus, and saying "改成" in chat has not modified any record.`,
@@ -256,14 +273,16 @@ Recording semantics: Only a confirmed database row is a saved actual. Missing re
           if(raw.length>20000){streamedInputs.delete(toolCallId);return;}
           streamedInputs.set(toolCallId,raw);
           const partial=streamingReply(raw);
-          if(partial&&!evidencePolicy&&execution.idle&&!readFailed&&!proposal&&validSources(partial.sourceIds))publishText(partial.text);
+          if(partial&&!evidencePolicy&&!rejectedReason&&!mayRecord&&execution.idle&&!readFailed&&!proposal&&validSources(partial.sourceIds))publishText(partial.text);
         },
         execute:args=>execution.run(false,async()=>{
           ensureTime();
           if(!validSources(args.sourceIds)){publishText("");return {error:"UNVERIFIED_SOURCE",instruction:"Cite the sources read in this request."};}
           if(session&&conversation&&input.conversationId&&!proposal&&workoutPendingReport(input.text))
             await todayStore.holdConversation(owner,input.conversationId,input.id,input.text);
-          const message=!readFailed&&session&&currentSource?workoutEvidenceReply(session,input.text,input.locale==="en")??args.message:args.message;
+          const evidence=!readFailed&&session&&currentSource?workoutEvidenceReply(session,input.text,input.locale==="en"):null;
+          const falseReceipt=mayRecord&&/(?:已(?:经)?(?:为你|帮你)?(?:保存|记录|记入|记好|作废|更正|撤销|录入)|记下了|记好了|保存好了|\b(?:saved|logged|recorded|updated|voided)\b)/i.test(args.message);
+          const message=evidence??(rejectedReason||falseReceipt?noWriteReply(rejectedReason??""):args.message);
           if(!readFailed&&!proposal)publishText(message);
           final={...args,message};return {complete:true};
         })}),

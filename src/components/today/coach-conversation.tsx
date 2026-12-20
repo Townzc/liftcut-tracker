@@ -240,14 +240,14 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         s.status==="skipped"?(en?"Skipped":"跳过"):
         `${s.perHandLoad?`${s.perHandLoad.value} ${s.perHandLoad.unit} ${en?"per hand":"/ 单边"}`:`${s.weightKg??"—"} kg`} × ${s.reps??"—"} · RPE ${s.rpe??"—"}`;
       return <div className="mt-3 space-y-3 rounded-xl border bg-background p-3" data-testid="coach-draft">
-        <strong>{en?"Review change":"确认修改"}</strong>
+        <strong>{review.kind==="correct"?(en?"Correct set":"更正记录"):review.kind==="void"?(en?"Void set":"作废记录"):review.kind==="skip"?(en?"Skip sets":"跳过训练组"):(en?"Log sets":"记录训练")}</strong>
         {review.requests.map((s,i)=><div key={s.id} className="space-y-1 text-sm">
           <p>{exerciseLabel(p.session.prescription.exercises.find(e=>e.id===s.planExerciseId)?.name??"",locale)} · {ts("set",{n:s.setIndex})}</p>
           {review.before[i]&&<p className="text-muted-foreground">{display(review.before[i]!)} →</p>}
           <p>{display(s)}</p>
         </div>)}
-        {review.kind==="void"&&<p className="text-xs text-muted-foreground">{en?"The old set stays in the audit history. Report and confirm the redo separately.":"原组保留作废记录. 重做的重量和次数请另行补充、确认."}</p>}
-        <p className="text-xs text-muted-foreground">{ts("unknown")}</p>
+        {review.kind==="void"&&<p className="text-xs text-muted-foreground">{en?"The old set stays in the audit history. Report and confirm the redo separately.":"原组会标为作废。重做后请另行记录。"}</p>}
+        {review.requests.some(s=>s.status==="done"&&(s.rpe===null||s.weightKg===null&&!s.perHandLoad||s.reps===null))&&<p className="text-xs text-muted-foreground">{ts("unknown")}</p>}
         {stale&&<p role="status">{t("stale")}</p>}
         <div className="flex gap-2"><Button disabled={locked||stale||pendingCount>0} onClick={()=>void confirm()}>{ts("confirm")}</Button><Button variant="outline" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button></div>
       </div>;
@@ -284,17 +284,18 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         <div className="ml-auto w-fit max-w-[85%] rounded-3xl bg-muted px-5 py-3 text-sm"><p className="whitespace-pre-wrap break-words">{turn.text}</p></div>
         <div className="mr-3 py-4 text-sm leading-7">
           <p className="mb-3 text-xs font-medium">Agent <span className="ml-2 font-normal text-muted-foreground">{turn.model?`${en?"AI generated":"AI 生成"} · ${turn.model}`:new Date(turn.at).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}</span></p>
-          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿. 如需继续，请重新发送生成确认卡；查看历史不会自动应用."}</p>:turn.reply === "data" ? null : turn.reply === "personal" ? <p>{en?"Here's your entry. Confirm to save it.":"整理好了，确认一下就能记入你的数据。"}</p>
+          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿。如需保存，请重新发送并确认。"}</p>:turn.reply === "data" || ((turn.reply==="draft"||turn.reply==="personal")&&turn.lines?.length) ? null : turn.reply === "personal" ? <p>{en?"Here's your entry. Confirm to save it.":"整理好了，确认一下就能记入你的数据。"}</p>
             : turn.reply === "personalQueued" ? <p>{personal.guest?(en?"Saved on this device. Sign in to sync to your account.":"已确认并保存在本机. 登录后可同步到账号."):(en?"Queued. Check sync status and the receipt below.":"已加入补录队列，保存状态和回执会显示在下方。")}</p>
             : <p>{turn.reply === "clarify" ? ts(`clarify.${turn.reason}`) : t(`replies.${turn.reply}`)}</p>}
-          {turn.lines?.map((line, i) => <p className="mt-1 whitespace-pre-wrap break-words" key={i}>{line}</p>)}
+          {!(turn.reply==="personal"&&personalProposal?.turnId!==turn.id||turn.reply==="draft"&&proposal?.turnId!==turn.id)&&turn.lines?.map((line, i) => <p className="mt-1 whitespace-pre-wrap break-words" key={i}>{line}</p>)}
           {turn.pending&&<span className="inline-block size-1.5 animate-pulse rounded-full bg-foreground motion-reduce:animate-none" aria-hidden="true"/>}
           {!!turn.sources?.length&&<CoachSources sources={turn.sources} />}
           {(turn.reply === "plan" || turn.reply === "progress") && <p className="mt-2 text-xs text-muted-foreground">{t("snapshot")}</p>}
           {turn.reply === "longTerm" && <Link className="underline" href="/plan">{tt("plan")}</Link>}
           {proposal?.turnId === turn.id && draftView(proposal)}
           {personalProposal?.turnId === turn.id && <div className="mt-3 space-y-4 rounded-2xl border p-4" data-testid="personal-draft">
-            <EntryPreview entry={personalProposal.command.entry} /><p className="text-xs text-muted-foreground">{en?"Unreported values stay blank. No nutritional estimates.":"未提供的数值保持空白，不估算营养数据。"}</p>
+            <EntryPreview entry={personalProposal.command.entry} />
+            {personalProposal.command.entry.kind==="food"&&(personalProposal.command.entry.calories===null||personalProposal.command.entry.protein===null)&&<p className="text-xs text-muted-foreground">{en?"Unreported nutrients stay blank.":"未提供的营养数据会留空。"}</p>}
             <div className="flex gap-2"><Button disabled={locked || !personal.canWrite || !!personal.pending.length} onClick={async()=>{
               if(flight.current)return;flight.current=true;setWorking(true);
               try{if(await personal.submit(personalProposal.command)){update(turn.id,"personalQueued");setPersonalProposal(null);}}finally{flight.current=false;setWorking(false);}

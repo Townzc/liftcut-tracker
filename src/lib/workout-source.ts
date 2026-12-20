@@ -31,12 +31,16 @@ export function mentionedExercises(input: string, session: Session): string[] {
   return [...ids];
 }
 
+// Only an explicit load reference can reuse a confirmed weight. "Another
+// set" or an omitted load alone do not grant permission to prefill it.
+export const sameWorkoutLoad = /同上|重量(?:没变|不变|一样|相同)|(?:同样|相同)的?重量|还是[^，,;；。]*重量|(?:沿用|使用)(?:刚才|刚刚|上(?:一)?组|前一组|之前)的?重量|重量(?:和|跟|与)(?:上(?:一)?组|前一组)(?:一样|相同)|(?:和|跟|与)(?:上(?:一)?组|前一组)一样重|\bsame (?:weight|load)\b/i;
+
 function reportIssue(text: string, historical: boolean): string | null {
   if (workoutWorkflowBoundary(text) !== "atomic_candidate") return "WORKOUT_WORKFLOW_REQUIRED";
   if (/单侧|每只|每个哑铃|一边|一侧|each arm|per arm|each dumbbell/i.test(text)
     || !historical && /昨天|前天|上周|去年|yesterday|last week|\d{4}-\d{2}-\d{2}/i.test(text))
     return "WORKOUT_WORKFLOW_REQUIRED";
-  if (/同上|重量(?:没变|不变|一样|相同)|(?:同样|相同)的?重量|还是[^，,;；。]*重量|\bsame (?:weight|load)\b/i.test(text))
+  if (sameWorkoutLoad.test(text))
     return "WORKOUT_CONFIRMED_REFERENCE_REQUIRED";
   if (/[?？]|(?:没|未|没有)(?:完成|做完|达到|做|练)|合适吗|要不要|可以吗|\b(?:didn't|did not|should|would|could)\b|\bcan i\b/i.test(text))
     return "WORKOUT_ACTUAL_REPORT_REQUIRED";
@@ -79,6 +83,10 @@ export function workoutSourceIssue(text: string, session: Session, p: Values, se
     // A quoted repetition count cannot be duplicated into invented sets.
     const each = /每组|每一组|一组|组组|\beach\b|per set|sets? of|\d\s*[x×*]\s*\d/i.test(source);
     const count = stated.filter(e => e.role === "count");
+    if (count.length > 1 || count.length === 1 && count[0].value !== p.reps.length)
+      return "WORKOUT_SET_COUNT_MISMATCH";
+    if (weights.length && p.weightKg === null) return "WORKOUT_WEIGHT_ROLE_MISMATCH";
+    if (stated.some(e => e.role === "rpe") && p.rpe === null) return "WORKOUT_RPE_ROLE_MISMATCH";
     const uniform = each && count.length === 1 && count[0].value === p.reps.length
       && reps.length === 1 && p.reps.every(n => n === reps[0].value);
     if (!uniform && (reps.length !== p.reps.length || reps.some((e, i) => e.value !== p.reps[i])))
@@ -118,9 +126,12 @@ export function standaloneExerciseIssue(text: string, name: string,
   if (new Set(weights).size > 1) return "WORKOUT_MULTIPLE_LOADS_REQUIRE_SEPARATE_DRAFTS";
   for (const [key, role] of [["reps", "reps"], ["sets", "count"], ["rpe", "rpe"]] as const) {
     const values = evidence.filter(e => e.role === role);
+    if (values.length && p[key] === null) return `WORKOUT_${key.toUpperCase()}_ROLE_MISMATCH`;
+    if (values.length > 1 && role !== "rpe") return "WORKOUT_MULTIPLE_VALUES_REQUIRE_SEPARATE_DRAFTS";
     if (p[key] !== null && !values.some(e => e.value === p[key])) return `WORKOUT_${key.toUpperCase()}_ROLE_MISMATCH`;
     if (new Set(values.map(e => e.value)).size > 1) return "WORKOUT_MULTIPLE_VALUES_REQUIRE_SEPARATE_DRAFTS";
   }
+  if (weights.length && p.weightKg === null) return "WORKOUT_WEIGHT_ROLE_MISMATCH";
   if (evidence.some(e => e.role === "ordinal")) return "WORKOUT_SLOT_NEEDS_REFERENCE";
   return null;
 }

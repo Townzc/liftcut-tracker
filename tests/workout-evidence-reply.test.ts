@@ -29,3 +29,15 @@ test("future reporting intentions do not replace the confirmed focus with pendin
   for(const text of ["刚做完一组，稍后补充次数", "稍后再练，刚才做完的次数还没确定", "这组做了几次记不清", "RPE还没确定"])
     assert.equal(workoutPendingReport(text),true,text);
 });
+
+test("active exercise questions count confirmed sets only and an explicitly absent load allows a draft",()=>{
+  const session={prescription:{exercises:[{id:"a",name:"深蹲",sets:2},{id:"b",name:"腿举",sets:2}]},
+    sets:[{planExerciseId:"a",status:"done"},{planExerciseId:"a",status:"done"},{planExerciseId:"a",status:"done"},{planExerciseId:"a",status:"voided"}]} as Session;
+  const answer=workoutEvidenceReply(session,"今天深蹲做完几组了，腿举练了吗？",false)!;
+  assert.match(answer,/深蹲 3组/);assert.match(answer,/腿举 0\/2/);assert.match(answer,/1 组作废/);
+  assert.equal(workoutEvidenceReply(session,"腿举练了吗？",false),answer);
+  assert.equal(workoutEvidenceReply(session,"深蹲做几组合适？",false),null);
+  assert.equal(workoutEvidenceReply(session,"昨天腿举练了吗？",false),null);
+  assert.equal(workoutEvidenceReply(session,"刚才深蹲做了11次，重量忘了，别替我猜。",false),null);
+  assert.equal(workoutPendingReport("刚才腿举做了11次，重量忘了"),true);
+});

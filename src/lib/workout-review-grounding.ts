@@ -4,8 +4,9 @@ import { resolveConfirmedSet } from "@liftcut/core/confirmed-set-reference";
 import { reviewBasis, referenceFor, type WorkoutReview, type WorkoutConversationState } from "@liftcut/core/workout-review";
 import { storedSet } from "@liftcut/core/workout-context";
 import type { Session, StoredSet } from "@liftcut/core/today";
-import { mentionedExercises } from "./workout-source";
-import { GroundingError } from "./coach-grounding";
+import { mentionedExercises, sameWorkoutLoad as same } from "./workout-source";
+import { workoutQuantityText } from "./workout-evidence-reply";
+import { assertActualReport, GroundingError } from "./coach-grounding";
 
 const quote=z.string().min(1).max(100).nullable();
 export const workoutReviewExtractionSchema=z.strictObject({
@@ -28,7 +29,6 @@ export function correctionAsReview(input:z.infer<typeof workoutCorrectionExtract
   return {kind:"correct" as const,exerciseId:input.exerciseId,targetQuote:null,groups:[group]};
 }
 const fail=(s:string):never=>{throw new GroundingError(s);};
-const same=/同上|重量(?:没变|不变|一样|相同)|(?:同样|相同)的?重量|还是[^，,;；。]*重量|(?:沿用|使用)(?:刚才|刚刚|上(?:一)?组|前一组|之前)的?重量|same (?:weight|load)/i;
 const correction=/更正|改正|不对|记错|说错|改成|改为|帮我改|不是|correction|correct|change|actually/i;
 const uncertain=/不确定|记不清|忘记|忘了|好像|大概|差不多|可能|也许|应该|左右(?!各)|十几个|几次|几组|(?:至少|最多|不到)|about|around|maybe|unsure|not sure|probably/i;
 const perHand=/单边|单侧|左右各|每只|每个哑铃|一边|一侧|per hand|each hand|each arm|per arm|each dumbbell/i;
@@ -60,8 +60,11 @@ export function groundWorkoutReview(input:unknown,text:string,session:Session,st
     if(p.targetQuote&&text.includes(p.targetQuote)&&numericRoleEvidence(p.targetQuote).evidence.some(e=>e.role==="ordinal"))p.targetQuote=null;
   }
   if(session.status!=="active")return fail("SESSION_ENDED");
-  if(/[?？]|(?:帮我看看|是不是|有没有漏|记不清)|假如|假设|如果|明天|\b(?:should|would|tomorrow|hypothetical)\b/i.test(text))return fail("CLARIFICATION_REQUIRED");
-  if(uncertain.test(text))return fail("UNCERTAIN_KEEP_PENDING");
+  assertActualReport(text);
+  const quantityText=p.kind==="record"&&!numericRoleEvidence(text,names).evidence.some(e=>e.role==="weight")
+    ?workoutQuantityText(text):text;
+  if(/[?？]|帮我看看|是不是|有没有漏|记不清|合适吗|可以吗|要不要|昨天|前天|上周|去年|\d{4}-\d{2}-\d{2}|\b(?:should|would|could|can i|yesterday|last week)\b/i.test(quantityText))return fail("CLARIFICATION_REQUIRED");
+  if(uncertain.test(quantityText)||/[\d一二三四五六七八九十]\s*(?:[-~～至到]|或(?:者)?)\s*[\d一二三四五六七八九十]|约\s*[\d一二三四五六七八九十]|at least|at most/i.test(text))return fail("UNCERTAIN_KEEP_PENDING");
   const mentions=mentionedExercises(text,session),exercise=session.prescription.exercises.find(e=>e.id===p.exerciseId);
   if(!exercise||mentions.length>1||mentions.length===1&&mentions[0]!==exercise.id)return fail("EXERCISE_NEEDS_CLARIFICATION");
   if(!mentions.length&&(state.pendingText||state.focus?.exerciseId!==exercise.id))return fail("CONFIRMED_FOCUS_REQUIRED");
@@ -115,7 +118,12 @@ export function groundWorkoutReview(input:unknown,text:string,session:Session,st
   const converted=(w:NonNullable<typeof values[number]["weight"]>)=>Math.round(w.value*(w.unit==="lb"?0.45359237:1)*1e6)/1e6;
   if(p.kind==="correct"){
     if(!correction.test(text)||values.length!==1||values[0].count)return fail("CORRECTION_NEEDS_CLARIFICATION");
-    const s=target(),v=values[0],r={...storedSet(s),revision:s.revision+1,sourceRef:ids.id};
+    const s=target(),v=values[0];
+    for (const role of ["weight","reps","rpe"] as const) {
+      const stated=evidence.filter(item=>item.role===role);
+      if(stated.length!==(v[role]?1:0))return fail("CORRECTION_NEEDS_CLARIFICATION");
+    }
+    const r={...storedSet(s),revision:s.revision+1,sourceRef:ids.id};
     if(v.weight){
       if(perHand.test(text)||s.perHandLoad){r.perHandLoad={value:v.weight.value,unit:v.weight.unit!};r.weightKg=null;r.weightSource=null;}
       else {r.weightKg=converted(v.weight);r.weightSource="user_said";r.inputUnit=v.weight.unit!;}
@@ -138,7 +146,14 @@ export function groundWorkoutReview(input:unknown,text:string,session:Session,st
   if(!inherit&&weights.length&&!quotedWeights.length)return fail("STATED_WEIGHT_OMITTED");
   const uniformWeight=weights.length===1&&/每组|每一组|each set|per set/i.test(text)&&quotedWeights.every(w=>w.value===weights[0].value&&w.unit===weights[0].unit);
   if(quotedWeights.length&&!uniformWeight&&(weights.length!==quotedWeights.length||quotedWeights.some((w,i)=>w.value!==weights[i].value||w.unit!==weights[i].unit)))return fail("WEIGHT_SCOPE_NEEDS_CLARIFICATION");
-  if(values.some(v=>v.count&&(!/每组|每一组|一组|each|per set|sets of/i.test(text)||counts.length!==1)))return fail("UNIFORM_COUNT_REQUIRED");
+  // Keep the source multiplicity. A missing countQuote cannot silently turn
+  // three sets into one. A single stated set needs no repetition instruction.
+  const count=counts[0]?.value??1;
+  if(counts.length>1||!Number.isInteger(count)||count<1||count>16
+    ||count>1&&(!/每组|每一组|一组|each|per set|sets of/i.test(text)||values.length!==1||values[0].count?.value!==count)
+    ||values.some(v=>v.count&&v.count.value!==count))return fail("UNIFORM_COUNT_REQUIRED");
+  const efforts=evidence.filter(e=>e.role==="rpe");
+  if(efforts.length!==values.filter(v=>v.rpe).length)return fail("RPE_SCOPE_NEEDS_CLARIFICATION");
   if(values.reduce((n,v)=>n+(v.count?.value??1),0)>16)return fail("TOO_MANY_SETS");
   const ordinals=evidence.filter(e=>e.role==="ordinal");
   let slot=Math.max(0,...session.sets.filter(s=>s.planExerciseId===exercise.id).map(s=>s.setIndex))+1;
