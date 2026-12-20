@@ -62,8 +62,6 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
     setPreferredLanguage,
     updateProfile,
     authMode,
-    pendingGuestMigration,
-    migrateGuestData,
   } = useAuth();
 
   const [draft, setDraft] = useState<UserSettings>(settings);
@@ -308,30 +306,13 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
 
     try {
       await signOut();
+      // Drop prefetched account pages and re-evaluate the session boundary.
+      window.location.replace("/login");
     } catch (logoutError) {
       console.error(logoutError);
       setError(
         normalizeActionError(logoutError, {
           fallback: t("logoutFailed"),
-        }),
-      );
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-  const handleGuestMigration = async () => {
-    setLoadingAction("save");
-    clearFeedback();
-
-    try {
-      await migrateGuestData();
-      setMessage(tGuest("migrationSuccess"));
-    } catch (migrationError) {
-      console.error(migrationError);
-      setError(
-        normalizeActionError(migrationError, {
-          fallback: tGuest("migrationFailed"),
         }),
       );
     } finally {
@@ -722,12 +703,7 @@ export function SettingsPage({section}:{section:"account"|"profile"|"preferences
               {loadingAction === "logout" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
               {loadingAction === "logout" ? t("loggingOut") : authMode === "guest" ? tGuest("exitGuestMode") : t("logout")}
             </Button>
-            {authMode === "authenticated" && pendingGuestMigration ? (
-              <Button variant="outline" className="w-full" onClick={handleGuestMigration} disabled={isBusy}>
-                {loadingAction === "save" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {loadingAction === "save" ? tGuest("migrating") : tGuest("migrationConfirm")}
-              </Button>
-            ) : null}</>}
+            </>}
           </CardContent>
         </Card>}
 

@@ -59,3 +59,47 @@ test("guest quota rejection persists after reload, forged identities fail and ac
   expect((await page.request.post("/api/ai/coach",{headers:{Origin:"http://localhost:3103"},data:{...body,id:randomUUID()}})).status()).toBe(401);
   expect((await page.request.post("/api/guest-import",{headers:{Origin:"http://localhost:3103"},data:{}})).status()).toBe(401);
 });
+
+test("guest import recovers a lost response by receipt only, even after reloading on the account page",async({page})=>{
+  await guest(page);
+  await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+  await send(page,"记录 2026-08-16 体重 72.5 公斤");
+  await page.getByRole("button",{name:"确认补录",exact:true}).click();
+  await expect(page.getByTestId("coach-turn").last()).toContainText("保存在本机");
+  await login(page);
+  await page.goto("/settings/account");
+  const review=page.getByRole("button",{name:"核对待同步记录",exact:true});
+  await expect(review).toHaveCount(1);
+  const bodies: {workspaceId:string;records?:unknown[];lookup?:boolean}[]=[];
+  let committed=0;
+  await page.route("**/api/guest-import",async route=>{
+    bodies.push(route.request().postDataJSON());
+    if(bodies.length===1) {
+      const response=await route.fetch();
+      committed=response.status();
+      return route.abort("failed");
+    }
+    await route.continue();
+  });
+  const count=async()=>(await db.query("select count(*)::int as n from personal_record_events where user_id=$1",[owner])).rows[0].n;
+  await review.click();
+  await expect(page.getByTestId("guest-import-preview")).toContainText("72.5 kg");
+  expect(await count()).toBe(0);
+  await page.getByRole("button",{name:"确认同步",exact:true}).click();
+  await expect(page.getByTestId("guest-import").getByRole("alert")).toContainText("本机记录已保留");
+  expect(committed).toBe(200);
+  expect(await count()).toBe(1);
+  await page.reload();
+  await review.click();
+  await expect(page.getByTestId("guest-import-preview")).toContainText("72.5 kg");
+  await page.getByRole("button",{name:"核对上次同步",exact:true}).click();
+  await expect(page.getByTestId("guest-import")).toHaveCount(0);
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].records).toHaveLength(1);
+  expect(bodies[1]).toEqual({workspaceId:bodies[0].workspaceId,lookup:true});
+  expect(await count()).toBe(1);
+  expect(await page.evaluate(()=>localStorage.getItem("liftcut-guest-import-v1"))).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("button",{name:"退出登录",exact:true})).toBeVisible();
+  await expect(page.getByTestId("guest-import")).toHaveCount(0);
+});

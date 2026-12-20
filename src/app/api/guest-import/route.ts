@@ -13,6 +13,9 @@ export async function POST(request:Request){
     const auth=await requireApiUser();if(auth.errorResponse)return auth.errorResponse;
     const mismatch=workoutOwnerMismatch(request,auth.user.id);if(mismatch)return mismatch;
     const guest=await guestSession();if(!guest)return Response.json({error:"GUEST_SESSION_REQUIRED"},{status:401,headers});
-    return Response.json(await new GuestStore(todayPool()).import(auth.user.id,guest,await boundedJson(request)),{headers});
+    const store=new GuestStore(todayPool()), body=await boundedJson(request);
+    if(body && typeof body==="object" && "lookup" in body && body.lookup===true)
+      return Response.json(await store.lookupImport(auth.user.id,body),{headers});
+    return Response.json(await store.import(auth.user.id,guest,body),{headers});
   }catch(e){return Response.json({error:e instanceof GuestError?e.message:e instanceof ZodError?"INVALID_REQUEST":"IMPORT_UNAVAILABLE"},{status:e instanceof GuestError?409:e instanceof ZodError?400:503,headers});}
 }

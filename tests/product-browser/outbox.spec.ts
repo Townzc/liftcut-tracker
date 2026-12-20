@@ -26,6 +26,7 @@ async function login(page:Page,email="p1-fixture@example.invalid") {
 async function logout(page:Page) {
   await page.goto("/settings/account");
   await page.getByRole("button",{name:"退出登录",exact:true}).click();
+  await expect(page).toHaveURL(/\/login$/);
   await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);
 }
 const synced=async(page:Page)=>await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
