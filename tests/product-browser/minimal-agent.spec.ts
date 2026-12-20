@@ -1,10 +1,11 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="11111111-1111-4111-8111-111111111111";
 async function login(page:Page,email="p1-fixture@example.invalid") {
-  await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email);
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);
 }
 async function send(page:Page,text:string){const count=await page.getByTestId("coach-turn").count();await page.getByLabel("发给训练助手",{exact:true}).fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn")).toHaveCount(Math.min(count+1,40),{timeout:20000});}
@@ -95,7 +96,9 @@ test("phone, desktop and dark views stay monochrome; keyboard prompt and account
   expect(await page.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor)).toBe("rgb(33, 33, 33)");
   await page.screenshot({path:"node_modules/.cache/minimal/agent-dark-desktop.png",fullPage:true,animations:"disabled"});
   await page.setViewportSize({width:390,height:844});await page.goto("/settings");await expect(page.getByTestId("settings-index")).toBeVisible();await expect(page.locator("main details")).toHaveCount(0);await page.screenshot({path:"node_modules/.cache/minimal/settings-dark-mobile.png",fullPage:true});
-  await page.getByRole("link",{name:/账号与个人资料/}).click();await page.getByRole("button",{name:"退出登录",exact:true}).click();await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);await login(page,"offline-second@example.invalid");await page.goto("/agent");
+  await page.getByRole("link",{name:/账号与个人资料/}).click();
+  await signOutFromSettings(page);
+  await login(page,"offline-second@example.invalid");await page.goto("/agent");
   await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await send(page,"最近体重");await expect(page.getByRole("log")).not.toContainText("73 kg");expect(await entries(page)).toEqual([]);
   const forbidden=await page.request.post("/api/personal-records",{headers:{Origin:"https://untrusted.example","Content-Type":"application/json"},data:{}});expect(forbidden.status()).toBe(403);
   expect((await page.request.get("/api/personal-records",{headers:{"X-Workout-Owner":owner}})).status()).toBe(409);

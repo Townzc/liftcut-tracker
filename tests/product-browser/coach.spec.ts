@@ -1,3 +1,4 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
@@ -15,7 +16,7 @@ test.beforeAll(async()=>{
 test.afterEach(async()=>{await db.query("delete from workout_sessions where user_id=$1 and training_plan_id=$2",[owner,plan]);});
 test.afterAll(async()=>{await db.query("delete from training_plans where id=$1",[plan]);await db.end();});
 async function login(page:Page,email="p1-fixture@example.invalid",port=3103){
-  await page.goto(`http://localhost:${port}/login`);await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email, port);
   await page.locator('button[type="submit"]').click();await page.waitForURL(/\/(?:onboarding)?$/);
 }
 const synced=async(page:Page)=>expect(page.getByTestId("outbox-status")).toHaveText("已同步");
@@ -138,8 +139,8 @@ test("IME and multiline input never auto-submit; flag, account isolation and Eng
   await input.dispatchEvent("keydown",{key:"Enter",isComposing:true,keyCode:229});await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount);
   await input.press("Shift+Enter");await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount);
   await input.fill("帮助");await input.press("Enter");await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount+1);
-  await page.goto("/settings/account");await page.getByRole("button",{name:"退出登录",exact:true}).click();
-  await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);
+  await page.goto("/settings/account");
+  await signOutFromSettings(page);
   await login(page,"offline-second@example.invalid");await page.goto("/coach");await synced(page);await expect(page.getByTestId("coach-turn")).toHaveCount(0);
   await expect(page.getByLabel("发给训练助手",{exact:true})).toHaveValue("");await send(page,"开始训练");await expect(page.getByRole("button",{name:"开始训练",exact:true})).toBeDisabled();
   await page.goto("/settings/preferences");await page.getByRole("combobox").filter({hasText:"中文"}).click();await page.getByRole("option",{name:"English",exact:true}).click();
