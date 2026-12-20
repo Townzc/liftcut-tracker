@@ -29,8 +29,12 @@ is valid but the release gates below remain open. This command never grants
 permission to submit. The public key check validates format/role, not authenticity.
 Verify current project/environment values independently before a real build.
 On 2026-12-20 the offline check passed with the three local public values.
-EAS preview matched all three. Both project and account production environments
-were empty on the first read. Repeat the production check before signing.
+EAS preview matched all three. After confirming both production scopes were
+empty and receiving maintainer approval, the project production environment
+received only the reviewed API origin, Supabase URL and public anonymous key.
+Readback from preview and production matched all three values and passed the
+profile check. No private keys, account variables or native feature gates
+changed. Repeat readback before signing. No EAS build was started.
 Changing a reviewed endpoint/project requires explicit re-review of the checker.
 Skipped signing, custom workflows/prebuild commands/archive paths and a changed
 email callback scheme also require review; valid Release flags alone are insufficient.

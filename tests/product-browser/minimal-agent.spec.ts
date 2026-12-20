@@ -224,21 +224,42 @@ test("a rejected supplement can be reviewed after restart, cancelled and removed
 
 test("an entry queued while history is loading is sent as soon as that read settles", async ({ page }) => {
   await login(page);
+  // Leave the login redirect's document before installing the gate. Its late
+  // fetch can be cancelled by navigation and must not count as the held read.
+  await page.goto("about:blank");
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  let blocked = false;
+  let reads = 0;
+  const writes: string[] = [];
   await page.route("**/api/personal-records", async route => {
-    if (route.request().method() === "GET" && !blocked) { blocked = true; await gate; }
+    const request = route.request();
+    if (request.method() === "GET") {
+      reads++;
+      await gate;
+    } else if (request.method() === "POST") {
+      writes.push(request.postData()!);
+    }
     await route.continue();
   });
-  await page.reload();
-  await expect.poll(() => blocked).toBe(true);
+  const pending = () => page.evaluate(prefix => Object.keys(localStorage)
+    .filter(key => key.startsWith(prefix)).map(key => localStorage.getItem(key)), "liftcut-personal-v1:" + owner + ":");
+  let queued: (string | null)[];
   try {
+    await page.goto("/");
+    await expect.poll(() => reads).toBeGreaterThan(0);
     await page.getByText("手动补充一条数据", { exact: true }).click();
     await page.getByLabel("体重（kg）", { exact: true }).fill("71.8");
     await page.getByRole("button", { name: "保存补录", exact: true }).click();
-    await expect(page.getByTestId("personal-sync")).toContainText("待同步");
+    await expect(page.getByTestId("personal-sync")).toContainText("1 条补录待同步");
+    queued = await pending();
+    expect(queued).toHaveLength(1);
+    expect(JSON.parse(queued[0]!)).toMatchObject({ entry: { kind: "body", weightKg: 71.8, waistCm: null } });
+    expect(writes).toEqual([]);
+    expect(await entries(page)).toEqual([]);
   } finally { release(); }
   await expect(page.getByTestId("personal-receipts")).toContainText("71.8");
-  expect(await entries(page)).toHaveLength(1);
+  await expect(page.getByTestId("personal-sync")).toHaveCount(0);
+  expect(writes).toEqual(queued);
+  expect(await pending()).toEqual([]);
+  expect(await entries(page)).toMatchObject([{ id: JSON.parse(queued[0]!).id, entry: { weightKg: 71.8, waistCm: null } }]);
 });

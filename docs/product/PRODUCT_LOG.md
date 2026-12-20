@@ -10,6 +10,7 @@
 - Ran 356 root and 68 mobile tests, shared and mobile type checks, lint (two existing research warnings), builds and both native JS exports. All 178 local database tests passed. Browser checks covered authenticated, offline, guest, account switching, opt-in mobile flows and PDF downloads on Chromium and WebKit.
 - Ran 150 parser cases and 48 review fixtures. Blocked 16 deliberate wrong-exercise changes. [Synthetic live acceptance](AGENT_PRODUCT_STATUS.md) found a misleading save claim, fixed and retested. One wording assertion missed a correct response. These are bounded checks.
 - CI exposed a PG18 client restoring to PG16 and a historical M4 source mismatch. Pinned matching PG16 tools and isolated the three reviewed inputs for unchanged M4 assertions. Verified 113 local script tests and the PG16 client/server check.
+- A browser trace showed the slow-history test holding a cancelled login fetch. Isolated the active page, asserted local queue, exact request and database identity, and passed 10 consecutive runs. Verified all three approved public EAS production values against preview and local configuration.
 - Remaining work includes signed-device acceptance, mainland connectivity and mail delivery, SDK alignment, remaining moderate Expo tooling advisories and final Store disclosures. No production migration, new native feature flag, training or Apple submission.
 
 ## 2026-10-28 · Bound CI native artifact downloads without skipping checksums
