@@ -56,6 +56,34 @@ test("skipped meals and questions stay out of drafts, including a wrong model pr
   expect(await entries(page)).toEqual([]);
 });
 
+test("an exact number from the wrong person, field or date never offers a save button",async({page})=>{
+  await login(page);await enable(page);
+  const last=page.getByTestId("coach-turn").last(),draft=page.getByTestId("personal-draft");
+  for(const [input,hint] of [
+    ["刚才深蹲72公斤做了八次 [source-body]","体重或腰围"],
+    ["室友今天体重72公斤 [source-body]","没有保存"],
+    ["昨晚称重72公斤 [source-body]","实际发生日期"],
+    ["午餐鸡胸肉150克，蛋白质32克 [source-meal]","热量和蛋白质可以不填"],
+  ]){
+    await send(page,input);
+    await expect(last).toContainText(hint);
+    await expect(last).toContainText("没有保存");
+    await expect(draft).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"确认补录",exact:true})).toHaveCount(0);
+    expect(await entries(page)).toEqual([]);
+  }
+  // The same number as a new, actual measurement must still work normally.
+  await send(page,"现在我称了72公斤，腰围没量 [source-body]");
+  await expect(draft).toContainText("72 kg");await expect(draft).toContainText("— cm");
+  expect(await entries(page)).toEqual([]);
+  await page.getByRole("button",{name:"确认补录",exact:true}).click();
+  await expect.poll(async()=>(await entries(page)).length).toBe(1);
+  const [saved]=await entries(page);
+  expect(saved.entry).toMatchObject({kind:"body",weightKg:72,waistCm:null});
+  expect(saved.model).toBeTruthy();
+  expect((await db.query("select count(*)::int n from personal_record_events where user_id=$1",[owner])).rows[0].n).toBe(1);
+});
+
 test("natural food draft keeps nulls; tampering, cross-user reuse, response loss and offline confirmation",async({page,context})=>{
   await login(page);await enable(page);await send(page,"中午吃了一碗牛肉面，热量没查到，帮我记一下");
   await expect(page.getByTestId("personal-draft")).toContainText("— kcal");
