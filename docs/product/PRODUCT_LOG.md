@@ -9,6 +9,7 @@
 - Added localized registration and recovery links, updated privacy disclosures and patched dependencies. Production SMTP uses a restricted sender. A test inbox received signup and recovery messages. A warning on the first recovery email led to bilingual templates and successful password reset and login.
 - Ran 356 root and 68 mobile tests, shared and mobile type checks, lint (two existing research warnings), builds and both native JS exports. All 178 local database tests passed. Browser checks covered authenticated, offline, guest, account switching, opt-in mobile flows and PDF downloads on Chromium and WebKit.
 - Ran 150 parser cases and 48 review fixtures. Blocked 16 deliberate wrong-exercise changes. [Synthetic live acceptance](AGENT_PRODUCT_STATUS.md) found a misleading save claim, fixed and retested. One wording assertion missed a correct response. These are bounded checks.
+- CI exposed a PG18 client restoring to PG16 and a historical M4 source mismatch. Pinned matching PG16 tools and isolated the three reviewed inputs for unchanged M4 assertions. Verified 113 local script tests and the PG16 client/server check.
 - Remaining work includes signed-device acceptance, mainland connectivity and mail delivery, SDK alignment, remaining moderate Expo tooling advisories and final Store disclosures. No production migration, new native feature flag, training or Apple submission.
 
 ## 2026-10-28 · Bound CI native artifact downloads without skipping checksums

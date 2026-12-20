@@ -40,8 +40,29 @@ jobs:
       - name: Verify CI tokenizer cache integrity and bounded retry
         run: python -m unittest discover -s tests/ci -v
 
+      # M4 v6-v8 pin the original parser and npm manifests byte-for-byte.
+      # Test current M4 code and assertions with those inputs in a temporary tree.
+      # All product checks continue to use the PR's parser and dependencies.
+      - name: Fetch the three reviewed M4 application inputs
+        uses: actions/checkout@v7
+        with:
+          ref: ce0248d907d0a112c3aab753b6a04dc06457793d
+          path: research/liftcut-agent/outputs/m4-inputs
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /package-lock.json
+            /packages/core/src/workout-log-parser.ts
+
       - name: Verify M4 startup and timeout without a GPU or downloads
+        shell: bash
         run: |
+          checks="$(mktemp -d "$RUNNER_TEMP/m4-checks.XXXXXXXX")"
+          git archive HEAD -- research/m4-parser packages/core | tar -x -C "$checks"
+          git -C research/liftcut-agent/outputs/m4-inputs archive HEAD -- \
+            package.json package-lock.json packages/core/src/workout-log-parser.ts | tar -x -C "$checks"
+          cd "$checks"
           bash -n research/m4-parser/run_all.sh
           python research/m4-parser/test_runner.py -v
           python research/m4-parser/test_v2_runner.py -v
@@ -853,7 +874,8 @@ jobs:
         run: python research/liftcut-agent/analyze_e1_results.py --public-dir research/liftcut-agent/reports/e1-seed42-2026-10-13 --tokenizer-dir research/liftcut-agent/outputs/ci-i2-tokenizer --check
 
   p1-database:
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 ships pg_restore 18, which emits settings unknown to the PG16 service.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -874,6 +896,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Use matching PostgreSQL 16 backup and restore tools
+        shell: bash
+        run: |
+          pg_bin=/usr/lib/postgresql/16/bin
+          for client in psql pg_dump pg_restore; do
+            "$pg_bin/$client" --version | grep -E 'PostgreSQL\) 16\.'
+          done
+          server_version=$("$pg_bin/psql" "$P1_TEST_DATABASE_URL" -XAtc 'SHOW server_version_num')
+          test "$((server_version / 10000))" = 16
+          echo "$pg_bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run test:p1:setup
       - run: npm run test:p1
