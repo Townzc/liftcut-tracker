@@ -7,7 +7,7 @@ import type { AccountDeletion } from "@liftcut/core/account-deletion-client";
 import { useAuth } from "./auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { browserDeletion, deletionAvailable, freshCurrentSession, freshPassword } from "@/lib/account-deletion-client";
+import { browserDeletion, deletionAvailable, deletionChanged, freshCurrentSession, freshPassword, subscribeDeletionChanges } from "@/lib/account-deletion-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function AccountDeletionLink() {
@@ -27,7 +27,21 @@ export function AccountDeletionPage() {
   return client ? <SubscribedDeletion client={client} user={user} loading={loading} /> : <p role="status">{en ? "Loading…" : "正在读取…"}</p>;
 }
 function SubscribedDeletion({ client, user, loading }: { client: AccountDeletion; user: ReturnType<typeof useAuth>["user"]; loading: boolean }) {
+  const en = useLocale() === "en";
   useSyncExternalStore(client.subscribe, client.snapshot, client.snapshot);
+  const changed = useSyncExternalStore(subscribeDeletionChanges, () => {
+    if (loading || !client.ready || client.busy || client.completed) return false;
+    const owner = user?.id ?? client.records.keys().next().value;
+    return !!owner && deletionChanged(owner, client.records.get(owner));
+  }, () => false);
+  if (changed) return <section className="mx-auto max-w-md space-y-5 py-8">
+    <h1 className="text-2xl font-semibold">{en ? english.title : chinese.title}</h1>
+    <p role="status">{en ? "The account status changed. Refresh to see the latest status." : "账号状态已更新。请刷新查看最新状态。"}</p>
+    <div className="flex items-center gap-5">
+      <Button onClick={() => window.location.reload()}>{en ? "Refresh" : "刷新"}</Button>
+      <Link href="/login" prefetch={false} className="underline">{en ? english.back : chinese.back}</Link>
+    </div>
+  </section>;
   return <DeletionForm key={user?.id ?? "signed-out"} client={client} user={user} loading={loading} />;
 }
 function DeletionForm({ client, user, loading }: { client: AccountDeletion; user: ReturnType<typeof useAuth>["user"]; loading: boolean }) {
@@ -54,7 +68,7 @@ function DeletionForm({ client, user, loading }: { client: AccountDeletion; user
     <h1 className="text-2xl font-semibold">{words.title}</h1>
     {loading || !client.ready ? <><p role="status">{client.error ? words.local : words.loading}</p>{client.error && <Button onClick={() => void client.load()}>{words.retry}</Button>}</>
       : client.completed ? <p role="status">{words.done}</p> : <>
-        {(email || owner) && <p className="break-all text-sm">{email || `${en ? "Account ID" : "账号 ID"}: ${owner}`}</p>}
+        {user && <p className="break-all text-sm">{email || `${en ? "Account ID" : "账号 ID"}: ${owner}`}</p>}
         <p className="text-sm leading-6 text-muted-foreground">{words.scope}</p>
         {record && <div className="space-y-3 rounded-2xl border p-4"><p role="status" className="text-sm">{words.pending}</p>
           {(record.receipt || record.stage === "deleted") && <Button className="min-h-11 w-full" disabled={client.busy} onClick={() => void client.resume(record.owner)}>{words.resume}</Button>}</div>}

@@ -118,6 +118,12 @@ createServer(async(req,res)=>{
     chosen=call("plan_context",{kind:text.includes("[nutrition-plan]")?"nutrition":"training"});
   }else if(text.includes("[mixed-read]")){
     chosen=call("read_records",{topic:"body",alsoTopics:["food"],from:shifted(-27),to:today});
+  }else if(text.includes("[source-body]")){
+    // Even a literal quote can be about somebody else, a different day
+    // or a different kind of measurement. Date omission is deliberate.
+    chosen=call("prepare_body",{...bodyEmpty,weightQuote:"72公斤"});
+  }else if(text.includes("[source-meal]")){
+    chosen=call("prepare_food",{...foodEmpty,mealQuote:"午餐",foodQuote:"鸡胸肉",proteinQuote:"150克"});
   }else if(text.includes("[invent]")){
     chosen=call("prepare_body",{...bodyEmpty,weightQuote:"82公斤"});
   }else if(text.includes("[oral-append]")){

@@ -188,6 +188,10 @@ test("a wrong 200 receipt or switched account retains the exact request until th
 
 test("a rejected supplement can be reviewed after restart, cancelled and removed without losing the next one", async ({ page }) => {
   await login(page);
+  // The login redirect can mount the sync provider while we seed localStorage.
+  // Seed on a same-origin public document where the provider never runs. Watch
+  // the whole lifecycle, including the first request on the next cold start.
+  await page.goto("/support");
   const date = "2026-10-18";
   const [id, tail] = [randomUUID(), randomUUID()].sort();
   const pending = (id: string, weightKg: number, source: string) => ({
@@ -195,30 +199,49 @@ test("a rejected supplement can be reviewed after restart, cancelled and removed
     entry: { kind:"body", date, weightKg, waistCm:null },
   });
   const queue = [pending(id, 72.8, "conversation"), pending(tail, 72.9, "manual")];
-  await page.evaluate(({ owner, queue }) => {
-    for (const item of queue) localStorage.setItem("liftcut-personal-v1:" + owner + ":" + item.id, JSON.stringify(item));
-  }, { owner, queue });
   const sent: string[] = [];
   page.on("request", request => {
     if (request.method()==="POST" && request.url().endsWith("/api/personal-records")) sent.push(request.postDataJSON().id);
   });
+  const prefix = "liftcut-personal-v1:" + owner + ":";
+  const stored = () => page.evaluate(prefix => Object.keys(localStorage).filter(k => k.startsWith(prefix))
+    .sort().map(k => localStorage.getItem(k)), prefix);
+  const bodies = queue.map(item => JSON.stringify(item));
+  await page.evaluate(({ prefix, queue }) => {
+    for (const item of queue) localStorage.setItem(prefix + item.id, JSON.stringify(item));
+  }, { prefix, queue });
+  expect(await stored()).toEqual(bodies);
+  expect(await entries(page)).toEqual([]);
+  expect(sent).toEqual([]);
   const status = page.getByTestId("personal-sync");
-  await page.reload();
+  const [rejection] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/api/personal-records")),
+    page.goto("/"),
+  ]);
+  expect(rejection.status()).toBe(409);
+  expect(await rejection.json()).toEqual({ error: "DRAFT_MISMATCH" });
   await expect(status).toContainText("未获通过");
   await expect(status).toContainText("72.8");
+  const blocked = ["rejected-v1:" + bodies[0], bodies[1]];
+  expect(await stored()).toEqual(blocked);
+  expect(sent).toEqual([id]);
   await page.reload();
   await expect(status).toContainText("72.8");
   const discard = status.getByRole("button", { name: "移除被拒绝的请求" });
   page.once("dialog", dialog => dialog.dismiss());
   await discard.click();
   await expect(discard).toBeVisible();
+  expect(await stored()).toEqual(blocked);
   expect(await entries(page)).toEqual([]);
   expect(sent).toEqual([id]);
   page.once("dialog", dialog => dialog.accept());
   await discard.click();
   await expect(status).toHaveCount(0);
   expect(sent).toEqual([id, tail]);
+  expect(await stored()).toEqual([]);
   expect((await entries(page)).map((row: { id: string }) => row.id)).toEqual([tail]);
+  expect((await db.query("select id, request->'entry' as entry, receipt->>'recordId' as record_id from personal_record_events where user_id=$1", [owner])).rows)
+    .toEqual([{ id: tail, entry: queue[1].entry, record_id: tail }]);
   await expect(page.getByTestId("personal-receipts")).toContainText("72.9");
 });
 

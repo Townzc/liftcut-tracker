@@ -1,3 +1,4 @@
+import { conflictsWithWorkout } from "./report-source";
 import { z } from "zod";
 import { numericRoleEvidence, type NumericRole } from "@liftcut/core/parse-label-roles";
 import { resolveConfirmedSet } from "@liftcut/core/confirmed-set-reference";
@@ -61,6 +62,7 @@ export function groundWorkoutReview(input:unknown,text:string,session:Session,st
   }
   if(session.status!=="active")return fail("SESSION_ENDED");
   assertActualReport(text);
+  if (conflictsWithWorkout(text, false)) return fail("CLARIFICATION_REQUIRED");
   const quantityText=p.kind==="record"&&!numericRoleEvidence(text,names).evidence.some(e=>e.role==="weight")
     ?workoutQuantityText(text):text;
   if(/[?？]|帮我看看|是不是|有没有漏|记不清|合适吗|可以吗|要不要|昨天|前天|上周|去年|\d{4}-\d{2}-\d{2}|\b(?:should|would|could|can i|yesterday|last week)\b/i.test(quantityText))return fail("CLARIFICATION_REQUIRED");

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { describesOtherOrFuture, mixesMeals, refersToReport } from "@liftcut/core/report-intent";
+import { addsMeasurement, bodySourceMatches, matchesReportDay, nutritionSourceMatches, resolveReportDay, unreportedBody } from "./report-source";
 import { isUnreportedMeal, personalEntrySchema, preferenceKeySchema, type PersonalEntry } from "./personal-records";
 import { parseWorkoutLog, type LogDraft } from "@liftcut/core/workout-log-parser";
 import { workoutContext } from "@liftcut/core/workout-context";
@@ -84,43 +86,61 @@ export function measurement(span:string|null,texts:string[],type:"weight"|"waist
 }
 export function groundedDate(span:string|null,texts:string[],anchor:string):string {
   if(span===null)return anchor;
-  const s=literal(span,texts);let date:string;
-  const relative:Record<string,number>={今天:0,今日:0,现在:0,刚刚:0,今早:0,今早上:0,今晨:0,今天早上:0,今天中午:0,今天晚上:0,今晚:0,刚才:0,today:0,now:0,"just now":0,"this morning":0,昨天:-1,昨天早上:-1,昨天中午:-1,昨天晚上:-1,昨晚:-1,yesterday:-1,"yesterday morning":-1,"last night":-1,前天:-2,"the day before yesterday":-2};
-  if(s in relative){const d=new Date(anchor+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+relative[s]);date=d.toISOString().slice(0,10);}
-  else if(/^\d{4}-\d{2}-\d{2}$/.test(s))date=s;
-  else {const m=/^(\d{1,2})月(\d{1,2})[日号]?$/.exec(s);if(!m)fail("DATE_NEEDS_CLARIFICATION");date=`${anchor.slice(0,4)}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;}
-  if(!z.iso.date().safeParse(date).success || date>anchor)fail("DATE_NEEDS_CLARIFICATION");
+  const date=resolveReportDay(literal(span,texts),anchor);
+  if(!date)fail("DATE_NEEDS_CLARIFICATION");
   return date;
 }
 export function assertActualReport(text:string) {
   // User confirmation is still mandatory. Explicit hypothetical/negative reports
   // do not become drafts even when a model ignores its instructions.
   const statement=text.normalize("NFKC");
-  if(/(?:不要|不是要|别|不用|不想|不需要)(?:帮我)?(?:保存|记|录|存|算)|假如|假设|如果|明天|目标|计划|打算|准备(?:做|练|要|去)|预计|下次想|想要做|希望能/i.test(statement)
+  if(describesOtherOrFuture(statement) || /(?:不要|不是要|别|不用|不想|不需要)(?:帮我)?(?:保存|记|录|存|算)|假如|假设|如果|明天|目标|计划|打算|准备(?:做|练|要|去)|预计|下次想|想要做|希望能/i.test(statement)
     || /\b(?:hypothetical|if|tomorrow|goal|target|plan|planning|planned|aiming|will do|going to)\b|(?:do not|don['’]t)\s+(?:save|record|log|count)/i.test(statement))
     fail("NOT_AN_ACTUAL_REPORT");
 }
 export function groundPersonal(input:unknown,texts:string[],anchor:string):PersonalEntry {
   const p=personalExtractionSchema.parse(input), current=texts.at(-1)??"";
   assertActualReport(current);
-  const eligible=(text:string)=>p.kind!=="food" || !isUnreportedMeal(text);
+  // Reject fabricated literals before interpreting their day or intent.
+  // A second, narrower check binds them to the relevant report below.
+  for(const span of [p.weightQuote,p.waistQuote])if(span)literal(span,texts);
+  const eligible=(text:string)=>p.kind==="food" ? !isUnreportedMeal(text) : !unreportedBody(text);
   if(!eligible(current))fail("NOT_AN_ACTUAL_REPORT");
-  // The model may drop an explicit date or quote an earlier, unrealized meal.
-  // Only let literal fields come from reports compatible with the chosen day.
-  const actual=texts.filter(eligible);
+  const previous=texts.at(-2);
+  const carry=!!previous && eligible(previous) && (p.kind==="food"
+    ? refersToReport(current,"food") && !mixesMeals(previous+" "+current)
+    : refersToReport(current,"body") || addsMeasurement(current));
+  const actual=carry?[previous,current]:[current];
   const date=groundedDate(p.dateQuote,actual,anchor);
-  const matchesDay=(text:string)=>(normalize(text).match(/\d{4}-\d{2}-\d{2}/g)??[]).every(day=>day===date);
-  if(!matchesDay(current))fail("DATE_NEEDS_CLARIFICATION");
-  const sources=actual.filter(matchesDay);
+  if(!matchesReportDay(current,date,anchor))fail("DATE_NEEDS_CLARIFICATION");
+  // An unrelated turn, a different date or a second number of the same
+  // kind may not supply a missing field. Follow-ups stay deliberately local.
+  const sources=actual.filter(t=>matchesReportDay(t,date,anchor));
   if(p.kind==="body") {
     if([p.foodQuote,p.mealQuote,p.caloriesQuote,p.proteinQuote].some(v=>v!==null))fail("MIXED_ENTRY");
-    return personalEntrySchema.parse({kind:"body",date,weightKg:measurement(p.weightQuote,sources,"weight")?.value??null,waistCm:measurement(p.waistQuote,sources,"waist")?.value??null});
+    const weightKg=measurement(p.weightQuote,sources,"weight")?.value??null;
+    const waistCm=measurement(p.waistQuote,sources,"waist")?.value??null;
+    const selfContained=bodySourceMatches([current],p.weightQuote,p.waistQuote);
+    if(selfContained && p.dateQuote)literal(p.dateQuote,[current]);
+    if(!selfContained && refersToReport(current,"body")
+      && ((/腰围|\bwaist\b/i.test(current) && !p.waistQuote) || (/体重|\bweight\b/i.test(current) && !p.weightQuote)))
+      fail("BODY_SOURCE_NEEDS_CLARIFICATION");
+    if(!selfContained && !(sources.length===2 && bodySourceMatches(sources,p.weightQuote,p.waistQuote)))
+      fail("BODY_SOURCE_NEEDS_CLARIFICATION");
+    return personalEntrySchema.parse({kind:"body",date,weightKg,waistCm});
   }
   if(p.weightQuote!==null || p.waistQuote!==null || p.foodQuote===null || p.mealQuote===null)fail("MEAL_NEEDS_CLARIFICATION");
-  literal(p.foodQuote,sources);const meal=literal(p.mealQuote,sources);
+  // Require a single report for meal, food and nutrients. "150 g chicken"
+  // is not a statement that the meal supplied 150 g of protein.
+  const foodSources=sources.filter(t=>t===(carry?previous:current));
+  if(p.dateQuote)literal(p.dateQuote,foodSources);
+  literal(p.foodQuote,foodSources);const meal=literal(p.mealQuote,foodSources);
+  const calories=measurement(p.caloriesQuote,foodSources,"calories")?.value??null;
+  const protein=measurement(p.proteinQuote,foodSources,"protein")?.value??null;
+  if(!foodSources.some(t=>nutritionSourceMatches(t,p.caloriesQuote,p.proteinQuote)))fail("MEAL_NEEDS_CLARIFICATION");
   const meals:Record<string,string>={早餐:"breakfast",早饭:"breakfast",早上:"breakfast",breakfast:"breakfast",午餐:"lunch",午饭:"lunch",中午:"lunch",lunch:"lunch",晚餐:"dinner",晚饭:"dinner",晚上:"dinner",dinner:"dinner",加餐:"snack",零食:"snack",snack:"snack"};
   if(!meals[meal])fail("MEAL_NEEDS_CLARIFICATION");
-  return personalEntrySchema.parse({kind:"food",date,foodName:p.foodQuote,mealType:meals[meal],calories:measurement(p.caloriesQuote,sources,"calories")?.value??null,protein:measurement(p.proteinQuote,sources,"protein")?.value??null});
+  return personalEntrySchema.parse({kind:"food",date,foodName:p.foodQuote,mealType:meals[meal],calories,protein});
 }
 export function groundExercise(input:unknown,texts:string[],anchor:string):PersonalEntry {
   const p=exerciseExtractionSchema.parse(input),current=texts.at(-1)??"",source=[current];assertActualReport(current);
@@ -128,6 +148,7 @@ export function groundExercise(input:unknown,texts:string[],anchor:string):Perso
   const values={weightKg:measurement(p.weightQuote,source,"weight")?.value??null,reps:measurement(p.repsQuote,source,"reps")?.value??null,
     sets:measurement(p.setsQuote,source,"sets")?.value??null,rpe:measurement(p.rpeQuote,source,"rpe")?.value??null};
   const date=groundedDate(p.dateQuote,source,anchor);
+  if(!matchesReportDay(current,date,anchor))fail("DATE_NEEDS_CLARIFICATION");
   const issue=standaloneExerciseIssue(p.dateQuote?normalize(current).replace(normalize(p.dateQuote),""):current,p.exerciseQuote,values);if(issue)fail(issue);
   return personalEntrySchema.parse({kind:"exercise",date,exerciseName:p.exerciseQuote,...values});
 }

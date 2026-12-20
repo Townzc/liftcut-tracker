@@ -61,6 +61,18 @@ test("chat reads, clarification, cancellation, batch confirmation and correction
   expect(errors).toEqual([]);expect(modelRequests).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
+test("a forgotten weight keeps explicit reps on reload and never copies the target effort",async({page})=>{
+  await start(page);
+  await send(page,"深蹲 8次，重量忘了");
+  await expect(page.getByTestId("coach-draft")).toContainText("— kg × 8 · RPE —");
+  expect((await read(page)).session!.sets).toHaveLength(0);
+  await confirm(page);await synced(page);await page.reload();await synced(page);
+  const data=await read(page);
+  expect(data.session!.sets).toHaveLength(1);
+  expect(data.session!.sets[0]).toMatchObject({planExerciseId:squat,reps:8,weightKg:null,rpe:null,status:"done"});
+  expect(data.receipts).toHaveLength(1);
+});
+
 test("offline chat batch -> correction -> undo -> end persists exact order, NULLs and receipts after refresh",async({page,context})=>{
   await start(page);const initial=(await read(page)).session!;await context.setOffline(true);
   await send(page,"杠铃卧推 8、7 次");await confirm(page);await send(page,"更正 杠铃卧推 第 2 组 6 次");await confirm(page);

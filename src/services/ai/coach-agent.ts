@@ -69,6 +69,12 @@ export async function runCoach(owner:string,input:CoachRequest,signal:AbortSigna
   const mayRecord=workoutPendingReport(input.text)||/补录|帮我记|记录一下|记下来|记上|录入|更正|作废|撤销|\b(?:save|log|record|undo|correct)\b/i.test(input.text);
   const noWriteReply=(reason:string)=>{
     const en=input.locale==="en";
+    if(reason==="DATE_NEEDS_CLARIFICATION")
+      return en?"Nothing saved. Include the date and the actual record in one message.":"没有保存。请把记录和实际发生日期写在同一句里，例如“昨天体重 72 公斤”。";
+    if(reason==="BODY_SOURCE_NEEDS_CLARIFICATION")
+      return en?"Nothing saved. Please state your measured weight or waist with units.":"没有保存。请直接说你实际测得的体重或腰围，并带上单位。";
+    if(reason==="MEAL_NEEDS_CLARIFICATION")
+      return en?"Nothing saved. Please state the meal and food together. Calories and protein are optional.":"没有保存。请把餐次和食物写在一起，热量和蛋白质可以不填。";
     if(reason==="NOT_AN_ACTUAL_REPORT"||reason==="NOT_AN_APPEND_REPORT")
       return en?"Nothing saved. Only report what you actually did.":"没有保存。需要补记时，请告诉我实际完成的内容。";
     if(/COUNT|GROUP|SET_|REPS/.test(reason))

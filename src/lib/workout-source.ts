@@ -1,3 +1,4 @@
+import { conflictsWithWorkout } from "./report-source";
 import { numericRoleEvidence } from "@liftcut/core/parse-label-roles";
 import { identifyExercise } from "@liftcut/core/exercise-catalog";
 import { resolveConfirmedSet } from "@liftcut/core/confirmed-set-reference";
@@ -37,8 +38,7 @@ export const sameWorkoutLoad = /同上|重量(?:没变|不变|一样|相同)|(?:
 
 function reportIssue(text: string, historical: boolean): string | null {
   if (workoutWorkflowBoundary(text) !== "atomic_candidate") return "WORKOUT_WORKFLOW_REQUIRED";
-  if (/单侧|每只|每个哑铃|一边|一侧|each arm|per arm|each dumbbell/i.test(text)
-    || !historical && /昨天|前天|上周|去年|yesterday|last week|\d{4}-\d{2}-\d{2}/i.test(text))
+  if (conflictsWithWorkout(text, historical) || /单侧|每只|每个哑铃|一边|一侧|each arm|per arm|each dumbbell/i.test(text))
     return "WORKOUT_WORKFLOW_REQUIRED";
   if (sameWorkoutLoad.test(text))
     return "WORKOUT_CONFIRMED_REFERENCE_REQUIRED";

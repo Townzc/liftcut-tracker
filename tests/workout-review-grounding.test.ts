@@ -79,6 +79,8 @@ test("cloud review cannot turn a goal, negation, question or historical entry in
   const p={kind:"record",exerciseId:press,targetQuote:null,groups:[group("17公斤","8次")]};
   for (const text of [
     "哑铃肩推目标17公斤8次", "准备做哑铃肩推17公斤8次", "别记哑铃肩推17公斤8次",
+    "等会儿哑铃肩推17公斤8次", "室友今天哑铃肩推17公斤8次", "体重17公斤，哑铃肩推8次",
+    "昨晚哑铃肩推17公斤8次", "上个月哑铃肩推17公斤8次",
     "不是要记录哑铃肩推17公斤8次", "我昨天哑铃肩推17公斤8次", "哑铃肩推17公斤8次合适吗",
     "my target is 哑铃肩推17公斤8次", "I plan to do 哑铃肩推17公斤8次",
     "don't log 哑铃肩推17公斤8次", "哑铃肩推17公斤6到8次", "哑铃肩推17公斤至少8次",

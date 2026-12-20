@@ -1,4 +1,5 @@
 import { exerciseLabel } from "./exercise-display";
+import { describesOtherOrFuture, mixesMeals } from "./report-intent";
 import { z } from "zod";
 
 export const recordDate = z.iso.date();
@@ -70,7 +71,7 @@ export function isUnreportedMeal(input: string): boolean {
     || /跳过|没(?:有)?来得及|没(?:有)?[。!]*$|不记|别记|不要记|不是|取消|撤销/.test(zh)
     || /\b(?:skip(?:ped|ping)?|missed|none|nothing|no (?:food|meal|breakfast|lunch|dinner|snack))\b/.test(text)
     || /\b(?:not|never|(?:did|do|does|has|have|had|was|is|wo|ca)n't) (?:yet|eat\w*|ate|had|have|having|dr[iau]nk\w*|order\w*)\b/.test(text);
-  return question || intent || skipped;
+  return question || intent || skipped || describesOtherOrFuture(text) || mixesMeals(text);
 }
 
 /** Full-string grammar: no estimate, silent truncation, target-to-actual copy or partial numeric parsing. */
@@ -97,6 +98,9 @@ export function parsePersonalEntry(input: string, anchorDate: string): PersonalE
   }
   const meal = /^(早餐|午餐|晚餐|加餐|breakfast|lunch|dinner|snack)\s*[:：]?\s*(.+)$/i.exec(text);
   if (!meal || isUnreportedMeal(text)) return null;
+  // Leading day markers have already been consumed. A remaining day in the
+  // food name cannot silently be interpreted as the date of the record.
+  if (/昨[天晚日早晨]|前[天晚]|[上本下这]个?(?:周|星期|礼拜|月)|[一二三四五六七八九十两]+天前|\b(?:yesterday|last (?:night|week)|days? ago)\b/i.test(meal[2])) return null;
   const values = new RegExp(`^(.+?)(?:[,， ]+${number}\\s*(?:千卡|大卡|kcal))?(?:[,， ]+(?:蛋白质|protein)\\s*${number}\\s*(?:克|g))?$`, "i").exec(meal[2]);
   if (!values || /\d|千卡|大卡|kcal|蛋白质|protein|kg|[?？]/i.test(values[1])) return null;
   const meals: Record<string,string> = {早餐:"breakfast",午餐:"lunch",晚餐:"dinner",加餐:"snack"};
