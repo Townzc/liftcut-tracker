@@ -1,5 +1,13 @@
 # 实验与决策日志
 
+## 2026-12-20 · 训练后复盘的目标动作与证据校验
+
+- 起因：只检查方向和引用是否存在，会把方向正确但改错动作的建议算成正确。保留原 48 个[合成案例](../../research/m2-review/src/cases.ts)及其标签，哈希 `1c1d6aa622b231b3`。
+- 方法：[评分器](../../packages/core/src/eval/review-eval.ts)分别统计候选方案和[证据检查](../../packages/core/src/review-changes.ts)后的结果，限制组数与 RPE 的调整幅度。[回归测试](../../tests/review-eval.test.ts)将 16 个应调整样例的目标全部换成另一个有真实记录的动作。
+- 观察：运行 `npm run m2:review -- --check` 和 `npm test`。16 个错动作都被识别并拦截。[固定基线结果](../../research/m2-review/results/summary.json)中，一律不改漏 16 个，一律加组有 32 个多改、8 个方向错，拦截 40 个，剩下 8 个正确加组和 8 个漏改。
+- 局限：这里只验证合成标签与程序行为，每日一个训练场次，不衡量真实教练判断或替换动作质量。48 例没有录制模型回答。后续如获独立预算再固定模型版本采集，并按同样标准报告原始错误和用户最终看到的结果。
+- 复盘问题：为什么引用真实率可以达到 100% 仍然改错动作？引用只证明该动作有记录，必须再检查本次场次、目标动作、方向以及所有相关组的实际表现。
+
 ## 2026-10-23 · M4 v8 completed: prompt compatibility recovers format, scope still fails
 
 - **Design/actual**: fixed enum/contract training × inference; cached A, fresh B/C/D, D only eligible. One original-base 800-step training and 3,120 new HF predictions; unchanged 6,400 tuples, catalogs, loss and gates. No retry or candidate switch. [Frozen protocol](../../research/m4-parser/train/GPU_V8.md).
