@@ -1,14 +1,15 @@
 # 产品日志
 
-## 2026-12-20 · Web report preview, PDF download and guest workout flow
+## 2026-12-20 · Safer Agent records, approvals, guest logging and PDF reports
 
-- Simplified Home and Settings. Guests can log a selected training day locally and reopen it. Hidden account-only profile edits and folded backups keep the main actions visible.
-- Added bilingual report and saved-plan previews with local PDF generation. Reports share the preview rows, preserve unknowns and per-hand units, and exclude goals, chat, account fields and undone entries. Added a reproducible OFL font subset.
-- Included guest entries and undo history in backup, fixed confirmed guest reset, and tested owner checks, incomplete reads, pagination and a 2,240-exercise plan.
-- Ran 343 root and 64 mobile tests, type checks, lint (two existing research warnings), production build and git diff checks. Next 16.4.1 still warns about security on the successful retry.
-- Local browser checks passed on Chromium (37) and WebKit (4). Three local GoTrue cases skipped without the isolated fixture. An additional synthetic check compared mobile and desktop previews with actual downloaded PDF text.
-- Synthetic rules matched 150/150. The 48-case review replay matched its baselines, but a separate test swapping all 16 target exercises exposed a scoring gap. An extra set can also invalidate later rule inputs.
-- No production writes, external email, paid inference, native signing or Store submission. Next steps include authenticated acceptance, fixing the evaluation and sync gaps, patching Next and testing a signed build.
+- Prevent goals, guesses and missed acknowledgements from becoming saved facts. Keep extra sets editable, exclude voids, and check the target exercise, session, evidence and adjustment limits in workout reviews.
+- Both clients validate receipts, show rejected entries and let users resume syncing. Kept chat and confirmation controls visible on small screens.
+- Retired direct AI plan saves. Added approved previews, atomic manual versions, retry receipts, profile validation and guest reconciliation.
+- Simplified Home and Settings. Guest training reopens locally. Preview selected records or a saved plan and download the same content as a local PDF. Backup controls stay separate.
+- Added localized registration and recovery links, updated privacy disclosures and patched dependencies. Production SMTP uses a restricted sender. A test inbox received signup and recovery messages. A warning on the first recovery email led to bilingual templates and successful password reset and login.
+- Ran 356 root and 68 mobile tests, shared and mobile type checks, lint (two existing research warnings), builds and both native JS exports. All 178 local database tests passed. Browser checks covered authenticated, offline, guest, account switching, opt-in mobile flows and PDF downloads on Chromium and WebKit.
+- Ran 150 parser cases and 48 review fixtures. Blocked 16 deliberate wrong-exercise changes. [Synthetic live acceptance](AGENT_PRODUCT_STATUS.md) found a misleading save claim, fixed and retested. One wording assertion missed a correct response. These are bounded checks.
+- Remaining work includes signed-device acceptance, mainland connectivity and mail delivery, SDK alignment, remaining moderate Expo tooling advisories and final Store disclosures. No production migration, new native feature flag, training or Apple submission.
 
 ## 2026-10-28 · Bound CI native artifact downloads without skipping checksums
 

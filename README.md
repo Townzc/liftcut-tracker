@@ -225,11 +225,12 @@ pending; see the adapter report for cost and limitations.
 | `/today` | Detailed training card, opened from Agent |
 | `/demo` | Public beginner movement explorer |
 | `/plan` | Training plan management and PDF export |
-| `/plan/ai` | AI plan generation, structured preview, edit, and save |
+| `/plan/ai` | Generate, edit, preview and explicitly approve a new plan version |
 | `/workout` | Workout execution and history |
 | `/nutrition` | Legacy food detail tool; new nullable entries are read in Agent |
 | `/body` | Legacy body detail tool; new nullable entries are read in Agent |
 | `/settings` | Profile, goals, preferences, language, and data controls |
+| `/settings/data` | Preview training, food and measurement records by date, download the PDF, or open backup controls |
 | `/onboarding` | First-run profile setup |
 
 ## Tech stack

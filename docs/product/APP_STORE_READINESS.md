@@ -51,10 +51,14 @@ email callback scheme also require review; valid Release flags alone are insuffi
 | Store distribution | Apple membership and App Store Connect record are absent. No signing or submission attempted. | Maintainer enrollment when ready; registered App ID, valid profile/certificate, reviewed quota/environment |
 | Mainland availability | Existing website filing is not proof of APP filing or AI application paperwork. | Verify relevant APP/AI requirements and filed identity before selecting mainland availability |
 
-Email/password login does not itself require Sign in with Apple. Opening an
-external registration webpage does not remove Apple's account-deletion
-requirement. A support email or a sign-out button is not account deletion.
-Do not put real review credentials or user data in this file or a public PR.
+Email/password login does not itself require Sign in with Apple. Keep the
+external signup link limited to pre-release use. [Apple's account deletion
+FAQ](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+explicitly flags sending users to the default browser to register. Before
+submission, verify native signup and in-app deletion in the actual signed
+candidate with both gates enabled. Reviewers need a working demo account or
+full demo under the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).
+Keep real credentials and user data out of this file and public PRs.
 
 ### Current free preparation and remaining activation gates
 
