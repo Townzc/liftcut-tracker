@@ -14,7 +14,10 @@ export const REVIEW_SYSTEM = `You review one finished workout against the user's
 {"type":"switch_rule","exercise":E,"to":"linear"|"double","why":W,"evidence":[...]}
 {"type":"replace_exercise","exercise":E,"replacement":one id from that exercise's candidates,"why":W,"evidence":[...]}
 E is a plan exercise name copied exactly. Evidence lists ids of sets of that exercise from the input. W is one short sentence in the user's language.
-Never propose loads or rep numbers: the progression engine computes them. Prefer nochange unless the sets clearly show a pattern (repeated misses, every set easy).`;
+Never propose loads or rep numbers. The progression engine computes them. Prefer nochange unless there is a clear pattern.
+Cite distinct sets, including one from the workout just finished (newest first). Do not infer effort from a missing RPE.
+An increase needs all planned sets completed at the top of the range, each at least one RPE below target.
+A decrease needs repeated misses below the range at high effort on this and the previous training date. Otherwise prefer nochange.`;
 
 /** One saved set the review may cite; unknown values stay null. */
 export type ReviewSet = { id: string; date: string; exercise: string; setIndex: number; status: "done" | "skipped";

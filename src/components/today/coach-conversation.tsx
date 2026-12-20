@@ -187,7 +187,9 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
             lines=[en?"Your full history could not be read. Connect and try again; a failed read does not mean you have no records.":"暂时无法读取完整记录，请联网后重试。读取失败不代表没有记录。"];
           }
         }
-      } else if (/体重|腰围|午餐|早餐|晚餐|饮食|蛋白质|weight|waist|breakfast|lunch|dinner|protein/i.test(input)) {
+      } else if (/午餐|早餐|晚餐|加餐|午饭|晚饭|早饭|breakfast|lunch|dinner|snack/i.test(input)) {
+        reply="data";lines=[en?"No meal saved. To log something you ate, type ‘lunch rice’. Calories and protein are optional.":"没有保存饮食记录。吃过后可以直接发「午餐 鸡肉饭」，热量和蛋白质可以不填。"];
+      } else if (/体重|腰围|饮食|蛋白质|weight|waist|protein/i.test(input)) {
         reply="data";lines=[en?"Please include explicit numbers and units, e.g. ‘log weight 72.5 kg’ or ‘log lunch rice 600 kcal protein 25 g’. I won't estimate missing values.":"请写出明确的数值和单位，例如「记下体重 72.5 公斤」，或「记录午餐 鸡肉饭 600 千卡 蛋白质 25 克」。不知道的数值可以不写。"];
       } else {
       const intent = coachIntent(input, active, exerciseId || undefined);
@@ -240,16 +242,16 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         s.status==="skipped"?(en?"Skipped":"跳过"):
         `${s.perHandLoad?`${s.perHandLoad.value} ${s.perHandLoad.unit} ${en?"per hand":"/ 单边"}`:`${s.weightKg??"—"} kg`} × ${s.reps??"—"} · RPE ${s.rpe??"—"}`;
       return <div className="mt-3 space-y-3 rounded-xl border bg-background p-3" data-testid="coach-draft">
-        <strong>{en?"Review change":"确认修改"}</strong>
+        <strong>{review.kind==="correct"?(en?"Correct set":"更正记录"):review.kind==="void"?(en?"Void set":"作废记录"):review.kind==="skip"?(en?"Skip sets":"跳过训练组"):(en?"Log sets":"记录训练")}</strong>
         {review.requests.map((s,i)=><div key={s.id} className="space-y-1 text-sm">
           <p>{exerciseLabel(p.session.prescription.exercises.find(e=>e.id===s.planExerciseId)?.name??"",locale)} · {ts("set",{n:s.setIndex})}</p>
           {review.before[i]&&<p className="text-muted-foreground">{display(review.before[i]!)} →</p>}
           <p>{display(s)}</p>
         </div>)}
-        {review.kind==="void"&&<p className="text-xs text-muted-foreground">{en?"The old set stays in the audit history. Report and confirm the redo separately.":"原组保留作废记录. 重做的重量和次数请另行补充、确认."}</p>}
-        <p className="text-xs text-muted-foreground">{ts("unknown")}</p>
+        {review.kind==="void"&&<p className="text-xs text-muted-foreground">{en?"The old set stays in the audit history. Report and confirm the redo separately.":"原组会标为作废。重做后请另行记录。"}</p>}
+        {review.requests.some(s=>s.status==="done"&&(s.rpe===null||s.weightKg===null&&!s.perHandLoad||s.reps===null))&&<p className="text-xs text-muted-foreground">{ts("unknown")}</p>}
         {stale&&<p role="status">{t("stale")}</p>}
-        <div className="flex gap-2"><Button disabled={locked||stale||pendingCount>0} onClick={()=>void confirm()}>{ts("confirm")}</Button><Button variant="outline" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button></div>
+        <div className="flex flex-wrap gap-2"><Button className="min-h-10" disabled={locked||stale||pendingCount>0} onClick={()=>void confirm()}>{ts("confirm")}</Button><Button className="min-h-10" variant="outline" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button></div>
       </div>;
     }
     const d = p.draft;
@@ -264,38 +266,41 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
       <p className="text-xs text-muted-foreground">{ts("unknown")}</p>
       {stale && <p role="status">{t("stale")}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={locked || stale} onClick={() => void confirm()}>{ts(d.kind === "end" ? "confirmEnd" : "confirm")}</Button>
+        <Button className="min-h-10" disabled={locked || stale} onClick={() => void confirm()}>{ts(d.kind === "end" ? "confirmEnd" : "confirm")}</Button>
         <Button variant="outline" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button>
       </div>
     </div>;
   }
-  return <section className="space-y-5" aria-label={t("conversation")} data-testid="coach-conversation">
-    <div className="flex items-center justify-between pt-4"><h1 className="text-lg font-medium">Agent</h1><div className="flex items-center gap-1">
+  const compact = turns.length > 0 && !panel && !planRun && !resolveText && !replace && !working;
+  return <section className="space-y-4" aria-label={t("conversation")} data-testid="coach-conversation">
+    <div className="coach-workspace flex flex-col gap-3" data-compact={compact} data-guest={personal.guest} data-pending={pendingCount > 0}>
+    <div className="flex items-center justify-between pt-1"><h1 className="text-lg font-medium">Agent</h1><div className="flex items-center gap-1">
       <CoachHistoryControls en={en} locked={locked} beforeChange={()=>{closeDraft();setPlanRun(null);setPlanRunId(undefined);setPanel(null);}}/>
       <Button variant="ghost" size="icon" aria-label={en?"Conversation options":"对话选项"} aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Ellipsis className="size-5"/></Button></div></div>
-    {!turns.length && <div className="py-8 text-center sm:py-16">
+    {!turns.length && <div className="py-6 text-center sm:py-12">
       <MessageCircle className="mx-auto mb-6 size-7" strokeWidth={1.4} />
-      <h2 className="text-2xl font-medium tracking-tight sm:text-3xl">{en?"What's on your mind?":"今天，想聊点什么."}</h2>
-      <p className="mt-4 text-sm text-muted-foreground">{en?"Your records, workouts and meals. All here.":"查记录、记变化、安排训练和饮食."}</p>
+      <h2 className="text-2xl font-medium tracking-tight sm:text-3xl">{en?"What's on your mind?":"今天想聊点什么？"}</h2>
+      <p className="mt-4 text-sm text-muted-foreground">{en?"Your records, workouts and meals. All here.":"查记录、记变化、安排训练和饮食。"}</p>
     </div>}
     {snapshot.older&&<Button variant="ghost" size="sm" disabled={locked} onClick={()=>{followStream.current=false;void history.older();}}>{en?"Earlier messages":"查看更早的消息"}</Button>}
-    <div ref={transcript} onScroll={e=>{const el=e.currentTarget;followStream.current=el.scrollHeight-el.scrollTop-el.clientHeight<64;}} className="max-h-[54dvh] space-y-8 overflow-y-auto overscroll-contain px-1 py-2" role="log" aria-label={t("messages")} aria-live="polite" aria-relevant="additions text">
+    <div ref={transcript} onScroll={e=>{const el=e.currentTarget;followStream.current=el.scrollHeight-el.scrollTop-el.clientHeight<64;}} className="max-h-[60dvh] space-y-5 overflow-y-auto overscroll-contain px-1 py-1 empty:hidden" role="log" aria-label={t("messages")} aria-live="polite" aria-relevant="additions text">
       {turns.map(turn => <div key={turn.id} className="space-y-2" data-testid="coach-turn" aria-busy={!!turn.pending}>
         <div className="ml-auto w-fit max-w-[85%] rounded-3xl bg-muted px-5 py-3 text-sm"><p className="whitespace-pre-wrap break-words">{turn.text}</p></div>
-        <div className="mr-3 py-4 text-sm leading-7">
+        <div className="mr-1 py-2 text-sm leading-6">
           <p className="mb-3 text-xs font-medium">Agent <span className="ml-2 font-normal text-muted-foreground">{turn.model?`${en?"AI generated":"AI 生成"} · ${turn.model}`:new Date(turn.at).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}</span></p>
-          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿. 如需继续，请重新发送生成确认卡；查看历史不会自动应用."}</p>:turn.reply === "data" ? null : turn.reply === "personal" ? <p>{en?"Here's your entry. Confirm to save it.":"整理好了，确认一下就能记入你的数据。"}</p>
+          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿。如需保存，请重新发送并确认。"}</p>:turn.reply === "data" || ((turn.reply==="draft"||turn.reply==="personal")&&turn.lines?.length) ? null : turn.reply === "personal" ? <p>{en?"Here's your entry. Confirm to save it.":"整理好了，确认一下就能记入你的数据。"}</p>
             : turn.reply === "personalQueued" ? <p>{personal.guest?(en?"Saved on this device. Sign in to sync to your account.":"已确认并保存在本机. 登录后可同步到账号."):(en?"Queued. Check sync status and the receipt below.":"已加入补录队列，保存状态和回执会显示在下方。")}</p>
             : <p>{turn.reply === "clarify" ? ts(`clarify.${turn.reason}`) : t(`replies.${turn.reply}`)}</p>}
-          {turn.lines?.map((line, i) => <p className="mt-1 whitespace-pre-wrap break-words" key={i}>{line}</p>)}
+          {!(turn.reply==="personal"&&personalProposal?.turnId!==turn.id||turn.reply==="draft"&&proposal?.turnId!==turn.id)&&turn.lines?.map((line, i) => <p className="mt-1 whitespace-pre-wrap break-words" key={i}>{line}</p>)}
           {turn.pending&&<span className="inline-block size-1.5 animate-pulse rounded-full bg-foreground motion-reduce:animate-none" aria-hidden="true"/>}
           {!!turn.sources?.length&&<CoachSources sources={turn.sources} />}
           {(turn.reply === "plan" || turn.reply === "progress") && <p className="mt-2 text-xs text-muted-foreground">{t("snapshot")}</p>}
           {turn.reply === "longTerm" && <Link className="underline" href="/plan">{tt("plan")}</Link>}
           {proposal?.turnId === turn.id && draftView(proposal)}
           {personalProposal?.turnId === turn.id && <div className="mt-3 space-y-4 rounded-2xl border p-4" data-testid="personal-draft">
-            <EntryPreview entry={personalProposal.command.entry} /><p className="text-xs text-muted-foreground">{en?"Unreported values stay blank. No nutritional estimates.":"未提供的数值保持空白，不估算营养数据。"}</p>
-            <div className="flex gap-2"><Button disabled={locked || !personal.canWrite || !!personal.pending.length} onClick={async()=>{
+            <EntryPreview entry={personalProposal.command.entry} />
+            {personalProposal.command.entry.kind==="food"&&(personalProposal.command.entry.calories===null||personalProposal.command.entry.protein===null)&&<p className="text-xs text-muted-foreground">{en?"Unreported nutrients stay blank.":"未提供的营养数据会留空。"}</p>}
+            <div className="flex flex-wrap gap-2"><Button disabled={locked || !personal.canWrite || !!personal.pending.length} onClick={async()=>{
               if(flight.current)return;flight.current=true;setWorking(true);
               try{if(await personal.submit(personalProposal.command)){update(turn.id,"personalQueued");setPersonalProposal(null);}}finally{flight.current=false;setWorking(false);}
             }}>{en?"Confirm entry":"确认补录"}</Button><Button variant="ghost" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button></div>
@@ -317,26 +322,27 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         <Button key={e.id} variant={replace.exerciseId === e.id ? "default" : "outline"} disabled={locked} onClick={() => setReplace({...replace, exerciseId: e.id})}>{exerciseLabel(e.name, locale)}</Button>)}</div>
       {active.prescription.exercises.filter(e => e.id === replace.exerciseId).map(e => <ExerciseReplacement key={e.id} session={active} exercise={e} busy={locked} submit={submit} initiallyOpen />)}
     </div>}
-    <form className="space-y-3 rounded-[24px] border bg-muted/40 p-4" onSubmit={e => {e.preventDefault(); void send();}}>
+    <form className="space-y-1 rounded-[22px] border bg-muted/40 p-3" onSubmit={e => {e.preventDefault(); void send();}}>
       {active && <label className="flex items-center gap-2 text-xs text-muted-foreground" htmlFor="coach-exercise">{t("exercise")}
         <select id="coach-exercise" className="min-w-0 max-w-[55%] rounded-lg bg-background p-2 text-xs" value={chosen} disabled={locked} onChange={e => {closeDraft();setSelected(e.target.value);}}>
           <option value="">{ts("fromText")}</option>{active.prescription.exercises.map(e => <option key={e.id} value={e.id}>{exerciseLabel(e.name, locale)}</option>)}
         </select></label>}
       <label className="sr-only" htmlFor="coach-input">{t("input")}</label>
-      <textarea id="coach-input" className="min-h-20 w-full resize-y bg-transparent px-1 py-2 text-base leading-7 outline-none placeholder:text-muted-foreground focus-visible:outline-none" value={text} maxLength={400} disabled={locked}
+      <textarea id="coach-input" rows={2} className="block min-h-14 w-full resize-y bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-none" value={text} maxLength={400} disabled={locked}
         onChange={e => setText(e.target.value)} placeholder={en?"Ask about data, record an entry, or adjust a plan":"查数据、补记录，或告诉我想怎么调整计划"} onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {e.preventDefault(); void send();}
         }} />
       <div className="flex items-center justify-between gap-3"><Link href="/" className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-muted-foreground"><Plus className="size-4" />{en?"Manual entry":"手动补录"}</Link>
-        <Button type="submit" className="size-10 rounded-full" aria-label={t(working ? "working" : "send")} disabled={locked || !text.trim()}><ArrowUp className="size-5" /></Button></div>
+        <Button type="submit" className="size-11 rounded-full" aria-label={t(working ? "working" : "send")} disabled={locked || !text.trim()}><ArrowUp className="size-5" /></Button></div>
     </form>
     <p className="text-center text-[11px] leading-5 text-muted-foreground">{pendingCount ? tt("outbox.pending",{count:pendingCount}) : modelEnabled&&modelStatus?.available?
-      en?"AI can make mistakes. Check sources and confirm changes.":"AI 可能出错，请核对来源并确认修改.":
-      en?"Data mode · uses saved records and explicit numbers.":"数据模式 · 按已存记录和明确数值处理."}
+      en?"AI can make mistakes. Check sources and confirm changes.":"AI 可能出错，请核对后确认。":
+      en?"Data mode · uses saved records and explicit numbers.":"数据模式 · 仅用明确数值。"}
       {personal.guest&&guestQuota&&<span className="ml-2" data-testid="guest-quota">{en?`Guest trial · ${guestQuota.remaining}/${guestQuota.limit} left today`:`访客试用 · 今日剩余 ${guestQuota.remaining}/${guestQuota.limit} 次`}</span>}
       {personal.guest&&<Link href="/login" className="ml-2 underline underline-offset-4">{en?"Sign in to sync":"登录同步"}</Link>}
       {personal.owner&&turns.length>0&&<span className="ml-2" data-testid="coach-sync-status">{snapshot.sync==="saved"?(en?"Chat synced":"对话已同步"):snapshot.sync==="saving"?(en?"Saving chat…":"对话同步中…"):snapshot.sync==="offline"||snapshot.sync==="error"?(en?"Chat not synced":"对话尚未同步"):""}</span>}
       <button className="ml-2 underline underline-offset-4" onClick={()=>setOptionsOpen(!optionsOpen)}>{en?"Memory scope":"记忆范围"}</button></p>
+    </div>
     {snapshot.error&&<p role="status" className="text-center text-xs text-muted-foreground">{en?"Chat sync needs attention. Your records have not been changed.":"对话同步暂未完成. 已有业务记录不受影响."}<Button variant="ghost" size="sm" onClick={()=>void history.flush()}>{en?"Retry":"重试同步"}</Button></p>}
     {optionsOpen&&<div className="space-y-2 rounded-2xl border p-4 text-xs leading-6 text-muted-foreground" data-testid="coach-memory-scope">
       <p>{personal.owner?(en?"Chat history is saved to your account. Switching tabs keeps the current answer running; refreshing restores saved messages. Earlier chats from before this feature cannot be recovered.":"聊天记录会保存到你的账号. 切换页面时当前回复会继续，刷新可恢复已保存的消息. 本功能上线前未保存的旧对话无法找回."):

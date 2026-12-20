@@ -48,7 +48,7 @@ function DeletionForm({ client, user, loading }: { client: AccountDeletion; user
     setLocalError(false);
     const { error } = await getSupabaseBrowserClient().auth.signOut({ scope: "local" });
     if (error) { setLocalError(true); return; }
-    window.location.assign("/login?returnTo=delete-account");
+    window.location.replace("/login?returnTo=delete-account");
   }
   return <section className="mx-auto w-full max-w-md space-y-5 py-8">
     <h1 className="text-2xl font-semibold">{words.title}</h1>

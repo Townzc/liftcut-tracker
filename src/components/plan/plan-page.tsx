@@ -1,8 +1,8 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Download, FileJson, LoaderCircle, Pencil, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Eye, FileJson, LoaderCircle, Pencil, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { NumericInput } from "@/components/shared/numeric-input";
@@ -20,9 +20,11 @@ import {
   CHINESE_PLAN_TEXT_TEMPLATE,
   ENGLISH_PLAN_TEXT_TEMPLATE,
 } from "@/lib/plan-parser";
+import { planVersion, type PlanVersion } from "@/lib/manual-training";
 import { createBlankTrainingPlan } from "@/lib/plan";
 import { normalizeActionError } from "@/lib/error-utils";
-import { exportTrainingPlanPdf } from "@/services/plan-export";
+import { planDocument, type ReportDocument } from "@/lib/report-document";
+import { ReportPreview } from "@/components/shared/report-preview";
 import { planImportService } from "@/services/plan-import";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import { useUIStore } from "@/store/use-ui-store";
@@ -31,7 +33,6 @@ import type { TrainingPlan } from "@liftcut/core/types";
 type PlanAction =
   | "create"
   | "delete-plan"
-  | "export-pdf"
   | "export-json"
   | "parse"
   | "save-parsed"
@@ -83,13 +84,16 @@ function getLocalizedParseWarning(
 
 export function PlanPage() {
   const t = useTranslations("plan");
-  const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
 
   const language = useUIStore((state) => state.language);
 
   const trainingPlan = useTrackerStore((state) => state.trainingPlan);
   const trainingPlanList = useTrackerStore((state) => state.trainingPlanList);
+  const signedIn = useTrackerStore(state => state.authMode === "authenticated");
+  const baseline = planVersion(trainingPlanList.find(item => item.isActive));
+  const editBaseline = useRef<PlanVersion | null>(null);
+  const parsedBaseline = useRef<PlanVersion | null>(null);
   const selectedWeek = useTrackerStore((state) => state.selectedWeek);
   const selectedDay = useTrackerStore((state) => state.selectedDay);
   const trackerLoading = useTrackerStore((state) => state.loading);
@@ -150,7 +154,7 @@ export function PlanPage() {
         normalizedDays,
       );
 
-      await setTrainingPlan(nextPlan);
+      await setTrainingPlan(nextPlan, baseline);
       setSelectedWeek(1);
       setSelectedDay(1);
       setMessage(t("blankCreated"));
@@ -170,23 +174,8 @@ export function PlanPage() {
     }
   };
 
-  const handleExportPdf = async () => {
-    setLoadingAction("export-pdf");
-    clearFeedback();
-
-    try {
-      if (trainingPlan.weeks.length === 0) {
-        throw new Error(t("exportPdfNoPlan"));
-      }
-      await exportTrainingPlanPdf(trainingPlan, language);
-      setMessage(t("exportPdfSuccess"));
-    } catch (exportError) {
-      console.error(exportError);
-      setError(exportError instanceof Error ? exportError.message : t("exportPdfFailed"));
-    } finally {
-      setLoadingAction(null);
-    }
-  };
+  const [preview, setPreview] = useState<{ report: ReportDocument; plan: TrainingPlan } | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
 
   const handleExportJson = async () => {
     setLoadingAction("export-json");
@@ -227,6 +216,7 @@ export function PlanPage() {
         return;
       }
 
+      parsedBaseline.current = baseline;
       setParsedPlanDraft(result.plan);
       setMessage(t("parseSuccess"));
     } catch (parseError) {
@@ -278,7 +268,9 @@ export function PlanPage() {
         throw new Error(t("previewMissing"));
       }
 
-      await setTrainingPlan(parsedPlanDraft);
+      await setTrainingPlan(parsedPlanDraft, parsedBaseline.current);
+      setParsedPlanDraft(null);
+      setParseWarnings([]);
       setSelectedWeek(1);
       setSelectedDay(1);
       setMessage(t("saveParsedSuccess"));
@@ -358,6 +350,7 @@ export function PlanPage() {
     }
 
     clearFeedback();
+    editBaseline.current = baseline;
     setEditablePlanDraft(clonePlan(trainingPlan));
     setIsEditMode(true);
   };
@@ -490,7 +483,7 @@ export function PlanPage() {
         updatedAt: new Date().toISOString(),
       };
 
-      await setTrainingPlan(normalizedPlan);
+      await setTrainingPlan(normalizedPlan, editBaseline.current);
       setEditablePlanDraft(null);
       setIsEditMode(false);
       setMessage(t("editSaved"));
@@ -509,18 +502,14 @@ export function PlanPage() {
 
   const renderLoadingIcon = (condition: boolean) =>
     condition ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null;
-  const isBusy = loadingAction !== null || trackerLoading;
+  const isBusy = loadingAction !== null || activePlanLoadingId !== null || trackerLoading;
   const hasPlan = trainingPlan.weeks.length > 0;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-emerald-700 dark:text-emerald-400">{tNav("plan")}</p>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{t("title")}</h1>
-        </div>
-        <div className="flex max-w-xs flex-col items-stretch gap-2 sm:items-end">
-          <p className="text-xs text-slate-500 sm:text-right dark:text-slate-400">{t("aiEntryDesc")}</p>
           <Link href="/plan/ai" className={buttonVariants()}>
             <Sparkles className="mr-2 h-4 w-4" />
             {t("aiEntry")}
@@ -534,6 +523,7 @@ export function PlanPage() {
             <CardTitle className="text-base">{hasPlan ? activePlanForView.name : t("noActivePlanName")}</CardTitle>
             <CardDescription>
               {t("weeksTotal", { count: activePlanForView.weeks.length })}
+              {isEditMode && signedIn && <span className="block">{t("versionHint")}</span>}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -547,7 +537,7 @@ export function PlanPage() {
                   >
                     {renderLoadingIcon(loadingAction === "save-edited")}
                     <Save className="mr-2 h-4 w-4" />
-                    {loadingAction === "save-edited" ? t("editSaving") : t("editSave")}
+                    {loadingAction === "save-edited" ? t("editSaving") : signedIn ? t("saveVersion") : t("editSave")}
                   </Button>
                   <Button type="button" variant="outline" onClick={cancelEditMode} disabled={isBusy}>
                     <X className="mr-2 h-4 w-4" />
@@ -555,13 +545,22 @@ export function PlanPage() {
                   </Button>
                 </>
               ) : (
-                <Button type="button" variant="outline" onClick={enterEditMode} disabled={isBusy || !hasPlan}>
-                  <Pencil className="mr-2 h-4 w-4" />
-                  {t("editMode")}
-                </Button>
+                hasPlan && <>
+                  <Button type="button" className="min-h-11 rounded-full" disabled={isBusy}
+                    onClick={() => setPreview({ report: planDocument(trainingPlan, language), plan: trainingPlan })}>
+                    <Eye />{t("exportPdf")}
+                  </Button>
+                  <Button type="button" className="min-h-11 rounded-full" variant="outline" onClick={enterEditMode} disabled={isBusy}>
+                    <Pencil />{t("editMode")}
+                  </Button>
+                  {preview && preview.plan === trainingPlan && (
+                    <ReportPreview kind="plan" report={preview.report} owner={trainingPlan.userId} onClose={closePreview} />
+                  )}
+                </>
               )}
             </div>
 
+            {isEditMode && <ActionFeedback error={error} />}
             {isEditMode && editablePlanDraft ? (
               <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50 sm:grid-cols-2">
                 <div className="space-y-1">
@@ -702,6 +701,7 @@ export function PlanPage() {
                                 <div className="space-y-1 sm:col-span-2">
                                   <Label>{t("exerciseName")}</Label>
                                   <Input
+                                    aria-label={t("exerciseName")}
                                     value={exercise.name}
                                     onChange={(event) =>
                                       updateEditableExercise(currentWeek.weekNumber, currentDay.dayNumber, exercise.id, {
@@ -839,13 +839,6 @@ export function PlanPage() {
             <CardDescription>{t("manageDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Link
-              href="/plan/ai"
-              className="inline-flex h-10 w-full items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              {t("aiEntry")}
-            </Link>
-
             <div className="space-y-2">
               <Label htmlFor="plan-name">{t("planName")}</Label>
               <Input id="plan-name" value={planName} onChange={(event) => setPlanName(event.target.value)} />
@@ -880,36 +873,24 @@ export function PlanPage() {
               type="button"
               className="w-full"
               onClick={handleCreatePlan}
-              disabled={isBusy}
+              disabled={isBusy || isEditMode}
             >
               {renderLoadingIcon(loadingAction === "create")}
-              {loadingAction === "create" ? t("creating") : t("createBlank")}
+              {loadingAction === "create" ? t("creating") : signedIn ? t("activateBlank") : t("createBlank")}
             </Button>
 
-            <Button
-              type="button"
-              className="w-full"
-              onClick={handleExportPdf}
-              disabled={isBusy || !hasPlan}
-            >
-              {renderLoadingIcon(loadingAction === "export-pdf")}
-              <Download className="mr-2 h-4 w-4" />
-              {loadingAction === "export-pdf" ? t("exportingPdf") : t("exportPdf")}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={handleExportJson}
-              disabled={isBusy}
-            >
-              {renderLoadingIcon(loadingAction === "export-json")}
-              <FileJson className="mr-2 h-4 w-4" />
-              {loadingAction === "export-json" ? t("exportingJson") : t("exportCurrent")}
-            </Button>
-
-            {!hasPlan ? <p className="text-xs text-slate-500 dark:text-slate-400">{t("exportPdfNoPlan")}</p> : null}
+            {hasPlan && !isEditMode && (
+              <details>
+                <summary className="cursor-pointer py-2 text-sm text-muted-foreground">
+                  {language === "en" ? "Plan backup" : "计划备份"}
+                </summary>
+                <Button type="button" variant="outline" className="mt-2 w-full" onClick={handleExportJson} disabled={isBusy}>
+                  {renderLoadingIcon(loadingAction === "export-json")}
+                  <FileJson className="size-4" />
+                  {loadingAction === "export-json" ? t("exportingJson") : t("exportCurrent")}
+                </Button>
+              </details>
+            )}
 
             {trainingPlanList.length > 0 ? (
               <div className="space-y-2">
@@ -922,19 +903,20 @@ export function PlanPage() {
                       <Button
                         type="button"
                         variant={planItem.isActive ? "default" : "outline"}
-                        className="flex-1 justify-start"
+                        className="min-w-0 flex-1 justify-start"
+                        title={planItem.name}
                         onClick={() => handleSetActivePlan(planItem.id)}
-                        disabled={isBusy || activePlanLoadingId !== null}
+                        disabled={isBusy || isEditMode || planItem.isActive}
                       >
                         {renderLoadingIcon(activePlanLoadingId === planItem.id)}
-                        {planItem.name}
+                        <span className="truncate">{planItem.name}</span>
                       </Button>
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
                         onClick={() => handleDeletePlan(planItem.id)}
-                        disabled={isBusy || deletingPlanId !== null}
+                        disabled={isBusy || isEditMode || deletingPlanId !== null}
                         aria-label={tCommon("delete")}
                       >
                         {deletingPlanId === planItem.id ? (
@@ -946,6 +928,7 @@ export function PlanPage() {
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       {planItem.isActive ? t("activePlanTag") : t("inactivePlanTag")}
+                      {signedIn && planItem.createdAt && <> · {new Date(planItem.createdAt).toLocaleString(language)}</>}
                     </p>
                   </div>
                 ))}
@@ -954,7 +937,7 @@ export function PlanPage() {
               <p className="text-xs text-slate-500 dark:text-slate-400">{t("plansEmpty")}</p>
             )}
 
-            <ActionFeedback message={message} error={error} />
+            {!isEditMode && <ActionFeedback message={message} error={error} />}
           </CardContent>
         </Card>
       </div>
@@ -1101,9 +1084,9 @@ export function PlanPage() {
                 </Card>
               ))}
 
-              <Button type="button" onClick={handleSaveParsedPlan} disabled={isBusy}>
+              <Button type="button" onClick={handleSaveParsedPlan} disabled={isBusy || isEditMode}>
                 {renderLoadingIcon(loadingAction === "save-parsed")}
-                {loadingAction === "save-parsed" ? t("savingParsed") : t("saveParsed")}
+                {loadingAction === "save-parsed" ? t("savingParsed") : signedIn ? t("saveVersion") : t("saveParsed")}
               </Button>
             </div>
           ) : null}

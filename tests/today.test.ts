@@ -32,4 +32,8 @@ test("adapter excludes voided/skipped sets from history, PR, charts and calorie 
   const input={bodyWeightKg:70,durationMinutes:30,exercises:logs[0].exercises};
   assert.equal(estimateWorkoutCalories({...input,planExercises:[{id:"e",sets:100}]}),estimateWorkoutCalories(input));
   assert.deepEqual(sessionsToWorkoutLogs([{...s,sets:s.sets.slice(1)}]),[]);
+  const perHandLoad = { value: 17, unit: "lb" as const };
+  const oneHand = sessionsToWorkoutLogs([{ ...s, sets: [{ ...s.sets[0], weightKg: null, perHandLoad }] }]);
+  assert.deepEqual(oneHand[0].exercises[0].perHandLoad, perHandLoad);
+  assert.equal(oneHand[0].exercises[0].actualWeight, null);
 });

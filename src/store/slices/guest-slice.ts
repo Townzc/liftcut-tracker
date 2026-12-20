@@ -67,7 +67,20 @@ export const createGuestSlice: StateCreator<TrackerState, [], [], GuestSlice> = 
 
     return hasMeaningfulGuestData(state.guestSnapshot);
   },
-  getGuestSnapshot: () => get().guestSnapshot,
+  getGuestSnapshot: () => {
+    // Another tab may edit the guest rows during an account import preview.
+    if (typeof window === "undefined") return get().guestSnapshot;
+    const raw = localStorage.getItem("liftcut-tracker-ui-state");
+    if (!raw) return get().guestSnapshot;
+    const stored = JSON.parse(raw)?.state;
+    if (!stored || !Object.hasOwn(stored, "guestSnapshot")) return get().guestSnapshot;
+    const snapshot = stored.guestSnapshot as AppDataSnapshot | null;
+    if (snapshot && (snapshot.settings.userId !== GUEST_USER_ID ||
+      [snapshot.bodyMetricLogs, snapshot.foodLogs, snapshot.workoutLogs].some(rows => rows.some(r => r.userId !== GUEST_USER_ID)))) {
+      throw Error("IMPORT_DESTINATION_CHANGED");
+    }
+    return snapshot;
+  },
   clearGuestData: () => {
     set({
       guestSnapshot: null,

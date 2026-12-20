@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import type { PlanVersion } from "@/lib/manual-training";
 import type {
   AppDataSnapshot,
   AuthMode,
@@ -49,7 +50,7 @@ export interface TrackerState extends AppDataSnapshot {
   clearUserData: () => void;
   refreshUserData: () => Promise<void>;
   updateSettings: (nextSettings: UserSettings) => Promise<void>;
-  setTrainingPlan: (plan: TrainingPlan) => Promise<void>;
+  setTrainingPlan: (plan: TrainingPlan, baseline?: PlanVersion | null) => Promise<void>;
   setActivePlan: (planId: string) => Promise<void>;
   deleteTrainingPlan: (planId: string) => Promise<void>;
   addWorkoutLog: (workoutLog: Omit<WorkoutLog, "id" | "userId" | "createdAt"> & { id?: string }) => Promise<void>;

@@ -23,7 +23,7 @@ import {
   updateUserPreferredLanguage,
   updateUserProfile,
 } from "@/services/data-repository";
-import { migrateGuestFactsToUser,hasGuestFacts,remainingGuestSnapshot } from "@/services/guest-fact-migration";
+import { migrateGuestFactsToUser,hasGuestFacts,remainingGuestSnapshot,dismissGuestPreview,type GuestImportPreview } from "@/services/guest-fact-migration";
 import {GUEST_RECORD_EVENT} from "@/lib/guest-records";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import { useUIStore } from "@/store/use-ui-store";
@@ -39,7 +39,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   startGuestMode: () => Promise<void>;
   exitGuestMode: () => Promise<void>;
-  migrateGuestData: () => Promise<void>;
+  migrateGuestData: (preview: GuestImportPreview) => Promise<void>;
   dismissGuestMigration: () => void;
   setPreferredLanguage: (locale: AppLocale) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -261,7 +261,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const supabase = getSupabaseBrowserClient();
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    // Explicit account sign-out ends the mode only. Retain guest data for a
+    // later, deliberate guest visit instead of re-opening it on a shared phone.
+    setGuestModeEnabled(false);
     identity.current=null;
     clearUserData();
     setProfile(null);
@@ -328,30 +332,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [authMode, setLanguage, user],
   );
 
-  const migrateGuestData = useCallback(async () => {
-    if (!user) {
-      throw createAuthRequiredError();
-    }
-
-    const guestSnapshot = getGuestSnapshot();
-    setLoading(true);
-    try {
-      await ownerLifecycle.run(user.id,()=>migrateGuestFactsToUser({
-        userId: user.id,
-        guestSnapshot,
-      }));
-      if(identity.current!==user.id||!ownerLifecycle.active(user.id))return;
-      useTrackerStore.setState(state=>({guestSnapshot:remainingGuestSnapshot(state.guestSnapshot)}));
-      updatePendingGuestMigration();
-      await initializeForUser(user.id);
-    } finally {
-      setLoading(false);
-    }
+  const migrateGuestData = useCallback(async (preview: GuestImportPreview) => {
+    if (!user) throw createAuthRequiredError();
+    await ownerLifecycle.run(user.id,()=>migrateGuestFactsToUser({
+      userId: user.id, guestSnapshot: getGuestSnapshot(), latest: getGuestSnapshot, preview,
+    }));
+    if(identity.current!==user.id||!ownerLifecycle.active(user.id))return;
+    const remaining = remainingGuestSnapshot(getGuestSnapshot());
+    useTrackerStore.setState({guestSnapshot:remaining});
+    updatePendingGuestMigration();
+    await initializeForUser(user.id);
   }, [getGuestSnapshot, initializeForUser, user,updatePendingGuestMigration]);
 
   const dismissGuestMigration = useCallback(() => {
+    if (user) {
+      try { dismissGuestPreview(user.id); } catch { /* Leave unreadable data untouched. */ }
+    }
     setPendingGuestMigration(false);
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -85,28 +85,25 @@ Operational rules after activation:
    signed iPhone build passes confirmation, reauthentication, storage, cold restart
    and recovery. Existing owner-bound intents/receipts remain recoverable while off.
 
-## Free email setup prepared; no account created
+## Email delivery
 
-Read-only production inspection found Supabase's built-in SMTP, not custom SMTP.
-It only sends to authorized organization-member addresses and is not a production
-sender. The current website-domain redirect allowlist already covers reset pages.
+The maintainer approved free activation on 2026-12-20. Supabase now uses
+Resend on a dedicated authentication subdomain. Only the sender records and
+a monitoring-only DMARC policy were added there. The website, nameservers and
+existing mailbox routes stayed unchanged. Open and click tracking are off.
+Keep the sending-only SMTP credential in Supabase and out of client builds.
 
-Candidate: Resend Free. Its current official pricing lists 100 messages/day and
-3,000/month; check current limits before activation. No paid upgrade or billing
-permission is implied. The maintainer chose preparation only on 2026-10-26.
+A test Gmail alias received the original confirmation. Following the link
+allowed password login. The default recovery email raised a warning, so the
+link was left unused. Both templates now contain bilingual instructions and
+retain Supabase's verification URL. A fresh recovery email arrived without that
+warning. The link, password update and a fresh password login worked. The
+updated signup template was verified in configuration. One inbox cannot
+establish delivery rates or signed-device behavior.
 
-When authorized, use an existing-domain sending subdomain such as
-`auth.liftcuttracker.com`; verify ownership with the provider-issued DNS records,
-without replacing the site's or mailbox's existing records. Review SPF/DKIM/DMARC
-and disable click/open tracking for security emails. Confirm the sender address
-and scoped sending credential, then configure Supabase custom SMTP with
-`smtp.resend.com:465`, user `resend`, and the credential as password. The SMTP
-credential stays in Supabase; no client or app-server mail key is needed.
-
-After configuration, test a dedicated test inbox: registration, recovery,
-expired/reused links, resend limits, Gmail and mainland mailbox delivery, and
-mobile warm/cold return. A local mail capture cannot prove inbox delivery.
-Record actual delivered mail and user observations without publishing tokens.
+Before expanding access, check mainland mailbox delivery, resend limits and
+warm and cold app returns with a signed build. Keep the free tier unless the
+maintainer grants new budget approval. Record outcomes without message links.
 
 Sources checked 2026-10-27: [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp),
 [Resend pricing](https://resend.com/pricing),

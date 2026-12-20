@@ -40,6 +40,15 @@ export class GuestStore{
       return {remaining:GUEST_DAILY_LIMIT-c.guest-1,limit:GUEST_DAILY_LIMIT};
     });
   }
+  /** Resolve a lost response without replaying an old snapshot or sending a guest's records again. */
+  async lookupImport(owner:string,input:unknown){
+    const {workspaceId}=z.strictObject({lookup:z.literal(true),workspaceId:z.uuid()}).parse(input);
+    return this.tx(owner,async db=>{
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1,715))",[owner]);
+      const result=await db.query("select receipt from coach_private.guest_imports where workspace_id=$1 and user_id=$2",[workspaceId,owner]);
+      return {workspaceId,receipt:result.rows[0]?.receipt??null};
+    });
+  }
   async import(owner:string,guest:string,input:unknown){
     z.uuid().parse(guest);const req=guestImportSchema.parse(input);
     const canonical=workoutCanonical({...req,records:[...req.records].sort((a,b)=>a.id.localeCompare(b.id))});
@@ -50,7 +59,7 @@ export class GuestStore{
       const inserted=await db.query(`insert into coach_private.guest_imports(workspace_id,guest_id,user_id,request_hash,receipt)
         values($1,$2,$3,$4,$5) on conflict(workspace_id) do nothing returning workspace_id`,[req.workspaceId,guest,owner,hash,receipt]);
       if(!inserted.rowCount){
-        const old=(await db.query("select guest_id,request_hash,receipt from coach_private.guest_imports where workspace_id=$1",[req.workspaceId])).rows[0];
+        const old=(await db.query("select guest_id,request_hash,receipt from coach_private.guest_imports where workspace_id=$1 and user_id=$2",[req.workspaceId,owner])).rows[0];
         if(!old||old.request_hash!==hash)throw new GuestError("IMPORT_CONFLICT");
         return old.receipt as typeof receipt;
       }

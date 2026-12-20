@@ -84,6 +84,11 @@ test("conversation review ledger: real transactions, source references, confirma
     await t.test("void and separately confirmed redo keep one counted replacement and durable audit",async()=>{
       const p=await prepare("刚才那组不算，重新做",{kind:"void",exerciseId:row,targetQuote:null,groups:[]});
       session=(await store.approveReview(owner,approval(p))).session;assert.equal(session.sets.filter(s=>s.status==="done").length,1);
+      for (const [text,kind] of [["哑铃肩推 17公斤 11次","record"],["更正坐姿划船第1组8次","correct"],["结束训练","end"]]) {
+        const {result}=await store.preview(owner,{sessionId:session.id,text});
+        assert.equal(result.status==="draft"&&result.draft.kind,kind);
+      }
+      assert.deepEqual((await store.current(owner))!.sets,session.sets);
       const redo=await prepare("坐姿划船重新做了7次",{kind:"record",exerciseId:row,targetQuote:null,groups:[group(null,"7次")]});
       session=(await store.approveReview(owner,approval(redo))).session;
       assert.notEqual(redo.requests[0].id,p.requests[0].id);assert.equal(redo.requests[0].weightKg,null);
@@ -96,7 +101,7 @@ test("conversation review ledger: real transactions, source references, confirma
       const c=await prepare("刚才说错了，是单边17磅，不是17公斤",{kind:"correct",exerciseId:press,targetQuote:null,groups:[group("17磅",null)]});
       session=(await store.approveReview(owner,approval(c))).session;
       const record=session.sets.find(s=>s.id===p.requests[0].id)!;assert.deepEqual(record.perHandLoad,{value:17,unit:"lb"});assert.equal(record.weightKg,null);
-      const memory=await new CoachStore(pool).memory(owner,"2026-10-30");
+      const memory=await new CoachStore(pool).memory(owner,session.localDate);
       assert.ok(memory.rows.some(r=>r.exerciseName==="哑铃肩推"&&r.value===17&&r.unit==="lb/hand"));
       const trace=await store.trace(owner,record.id);
       assert.equal(trace.reviews.length,2);

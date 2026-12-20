@@ -49,6 +49,9 @@ test("guest trial budgets and atomic import survive concurrency, response loss a
       await assert.rejects(store.import(other,guest,input),/IMPORT_CONFLICT/);
       await assert.rejects(store.import(owner,guest,{...input,records:facts.slice(1)}),/IMPORT_CONFLICT/);
       assert.deepEqual(await store.import(owner,guest,input),receipts[0]);
+      assert.deepEqual(await store.lookupImport(owner,{workspaceId:workspace,lookup:true}),{workspaceId:workspace,receipt:receipts[0]});
+      assert.deepEqual(await store.lookupImport(other,{workspaceId:workspace,lookup:true}),{workspaceId:workspace,receipt:null});
+      await assert.rejects(store.lookupImport(owner,{workspaceId:workspace,lookup:true,records:facts}));
     });
     await t.test("latest and historical queries use confirmed records regardless of age or chat context",async()=>{
       const memory=await coach.memory(owner,"2026-10-16");assert.equal(memory.rows.find(r=>r.metric==="weight")?.value,72.5);

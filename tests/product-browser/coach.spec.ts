@@ -1,3 +1,4 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
@@ -15,7 +16,7 @@ test.beforeAll(async()=>{
 test.afterEach(async()=>{await db.query("delete from workout_sessions where user_id=$1 and training_plan_id=$2",[owner,plan]);});
 test.afterAll(async()=>{await db.query("delete from training_plans where id=$1",[plan]);await db.end();});
 async function login(page:Page,email="p1-fixture@example.invalid",port=3103){
-  await page.goto(`http://localhost:${port}/login`);await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email, port);
   await page.locator('button[type="submit"]').click();await page.waitForURL(/\/(?:onboarding)?$/);
 }
 const synced=async(page:Page)=>expect(page.getByTestId("outbox-status")).toHaveText("已同步");
@@ -138,8 +139,8 @@ test("IME and multiline input never auto-submit; flag, account isolation and Eng
   await input.dispatchEvent("keydown",{key:"Enter",isComposing:true,keyCode:229});await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount);
   await input.press("Shift+Enter");await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount);
   await input.fill("帮助");await input.press("Enter");await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount+1);
-  await page.goto("/settings/account");await page.getByRole("button",{name:"退出登录",exact:true}).click();
-  await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);
+  await page.goto("/settings/account");
+  await signOutFromSettings(page);
   await login(page,"offline-second@example.invalid");await page.goto("/coach");await synced(page);await expect(page.getByTestId("coach-turn")).toHaveCount(0);
   await expect(page.getByLabel("发给训练助手",{exact:true})).toHaveValue("");await send(page,"开始训练");await expect(page.getByRole("button",{name:"开始训练",exact:true})).toBeDisabled();
   await page.goto("/settings/preferences");await page.getByRole("combobox").filter({hasText:"中文"}).click();await page.getByRole("option",{name:"English",exact:true}).click();
@@ -153,4 +154,39 @@ test("IME and multiline input never auto-submit; flag, account isolation and Eng
   await expect(page.getByRole("log")).toContainText("No active plan yet");await page.screenshot({path:"node_modules/.cache/coach/chat-english.png",fullPage:true});
   const disabled=await context.newPage();await disabled.goto("http://localhost:3104/coach");await expect(disabled.getByTestId("coach-conversation")).toHaveCount(0);await disabled.close();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test("long conversations keep send and draft actions clear of the phone navigation", async ({ page }) => {
+  await start(page);
+  const sendButton = page.getByRole("button", { name:"发送", exact:true });
+  const cancel = page.getByRole("button", { name:"取消草稿", exact:true });
+  for (const [width, height, path] of [[320,568,"/coach"], [390,844,"/agent"], [375,667,"/agent"], [320,568,"/agent"], [1280,720,"/agent"]] as const) {
+    if (new URL(page.url()).pathname !== path) {
+      await page.goto(path);
+      await synced(page);
+    }
+    await page.setViewportSize({ width, height });
+    await send(page,"今天练什么");
+    await send(page,"杠铃卧推 50 公斤 10、8，最后一组 RPE 9");
+    await expect(cancel).toBeVisible();
+    await page.getByLabel("发给训练助手", {exact:true}).fill("下一条");
+    await page.evaluate(() => window.scrollTo(0,0));
+    const nav = await page.getByRole("navigation", { name:"主导航" }).boundingBox();
+    await page.screenshot({ path:`node_modules/.cache/coach/chat-visible-${width}.png`, animations:"disabled" });
+    const log = (await page.getByRole("log").boundingBox())!;
+    const draft = (await page.getByTestId("coach-draft").boundingBox())!;
+    expect.soft(draft.y, `${width}px entire two-set card visible`).toBeGreaterThanOrEqual(log.y);
+    expect.soft(draft.y + draft.height).toBeLessThanOrEqual(log.y + log.height);
+    for (const control of [sendButton, cancel, page.getByRole("button", { name:"确认保存这句话", exact:true })]) {
+      const box = (await control.boundingBox())!;
+      expect.soft(box.y + box.height, `${width}px bottom at rest`).toBeLessThanOrEqual(nav!.y);
+      expect.soft(await control.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }), `${width}px visible tap target`).toBe(true);
+    }
+    await cancel.click();
+    await page.getByLabel("发给训练助手", {exact:true}).fill("");
+  }
+  expect((await read(page)).session!.sets).toHaveLength(0);
 });

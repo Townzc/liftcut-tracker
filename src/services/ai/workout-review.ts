@@ -1,11 +1,12 @@
 import "server-only";
 import type { Pool } from "pg";
 import { z } from "zod";
+import type { Session } from "@liftcut/core/today";
 import type { AiTrainingPlan } from "@liftcut/core/ai-schemas";
 import { equipmentIds, type Equipment } from "@liftcut/core/exercise-catalog";
 import { REVIEW_SYSTEM, reviewMessage, type ReviewSet } from "@liftcut/core/review-prompt";
 import { samePlain } from "@liftcut/core/plain-data";
-import { applyReview, reviewProblems, reviewSchema, type Review } from "@liftcut/core/review-changes";
+import { applyReview, reviewProblems, reviewSupportProblems, reviewSchema, type Review } from "@liftcut/core/review-changes";
 import type { ReviewOutcome } from "@liftcut/core/review-client";
 import { COACH_CONSENT_VERSION } from "@/lib/coach-model";
 import { recipientTokenSchema } from "@liftcut/core/ai-recipient";
@@ -25,28 +26,37 @@ export type ReviewModel = (prompt: { system: string; user: string }) => Promise<
 export type { ReviewOutcome }; // Shared with the web and mobile review cards.
 
 /** Sets of the finished session and the four before it that share an exercise; skipped sets count as evidence too. */
-async function readSets(pool: Pool, owner: string, sessionId: string): Promise<ReviewSet[]> {
+async function readSets(pool: Pool, owner: string, sessionId: string): Promise<{ sets: ReviewSet[]; current: Set<string>; targets: Session["prescription"]["exercises"] }> {
   const db = await pool.connect();
   try {
     await beginOwnerTransaction(db, owner, "liftcut_workout");
+    const target = (await db.query("select prescription from public.workout_sessions where id=$1 and status='ended'", [sessionId])).rows[0];
     const rows = (await db.query(`with target as (select local_date,started_at,prescription from public.workout_sessions where id=$1 and status='ended'),
       names as (select distinct e->>'name' as name from target t cross join lateral jsonb_array_elements(t.prescription->'exercises') e),
       recent as (select s.id from public.workout_sessions s, target t where s.status='ended' and (s.local_date,s.started_at)<=(t.local_date,t.started_at)
         and exists(select 1 from jsonb_array_elements(s.prescription->'exercises') e where e->>'name' in (select name from names))
-        order by s.local_date desc,s.started_at desc limit 5)
-      select l.id,s.local_date::text as date,l.exercise_name as exercise,l.set_index as "setIndex",l.status,l.weight_kg as "weightKg",l.reps,l.rpe
+        order by (s.id=$1) desc,s.local_date desc,s.started_at desc,s.id desc limit 5)
+      select l.id,(l.session_id=$1) as selected,s.local_date::text as date,l.exercise_name as exercise,l.set_index as "setIndex",l.status,l.weight_kg as "weightKg",l.reps,l.rpe
       from public.set_logs l join public.workout_sessions s on s.id=l.session_id
       where l.session_id in (select id from recent) and l.status in ('done','skipped') and l.exercise_name in (select name from names)
-      order by s.local_date desc,s.started_at desc,l.exercise_name,l.set_index limit 120`, [sessionId])).rows;
+      order by (s.id=$1) desc,s.local_date desc,s.started_at desc,l.exercise_name,l.set_index limit 121`, [sessionId])).rows;
     await db.query("commit");
-    return rows.map(r => ({ ...r, weightKg: r.weightKg === null ? null : Number(r.weightKg), rpe: r.rpe === null ? null : Number(r.rpe) }) as ReviewSet);
+    const current = new Set<string>(rows.filter(r => r.selected).map(r => r.id));
+    // Keep the selection local. Never expose the session identifier to the model,
+    // and never claim every set was easy when the selected session was cut off.
+    const sets = rows.slice(0, 120).map(r => ({
+      id: r.id, date: r.date, exercise: r.exercise, setIndex: r.setIndex, status: r.status,
+      weightKg: r.weightKg === null ? null : Number(r.weightKg), reps: r.reps, rpe: r.rpe === null ? null : Number(r.rpe),
+    }));
+    return { sets, current, targets: target?.prescription.exercises ?? [] };
   } catch (error) { await db.query("rollback").catch(() => {}); throw error; } finally { db.release(); }
 }
 
 export async function reviewWorkout(owner: string, input: unknown, deps: { pool: Pool; agent: AgentStore; model: ReviewModel }): Promise<ReviewOutcome> {
   const request = reviewRequestSchema.parse(input);
-  const sets = await readSets(deps.pool, owner, request.sessionId);
-  if (!sets.length) return { status: "unavailable", error: "NO_FINISHED_SETS" };
+  const { sets, current, targets } = await readSets(deps.pool, owner, request.sessionId);
+  if (current.size > 120) return { status: "unavailable", error: "SESSION_TOO_LARGE" };
+  if (!current.size) return { status: "unavailable", error: "NO_FINISHED_SETS" };
   const snapshot = await deps.agent.planContext(owner, "training", undefined, request.timezone);
   // Only plans created through the ledger have an editable copy to change; older plans keep their own editor.
   if (!snapshot.editable) return { status: "unavailable", error: "PLAN_NOT_EDITABLE" };
@@ -57,6 +67,16 @@ export async function reviewWorkout(owner: string, input: unknown, deps: { pool:
   const problems = reviewProblems(plan, parsed.data, { sets: new Map(sets.map(s => [s.id, s.exercise])), equipment });
   if (problems.length) return { status: "invalid", problems };
   if (parsed.data.outcome === "nochange") return { status: "nochange", review: parsed.data };
+  // An earlier device may already have applied the review. Never use that older
+  // prescription again to ratchet up a newly changed target, even with a fresh key.
+  const unsupported = reviewSupportProblems(plan, parsed.data, sets, current, targets);
+  if (unsupported.length) {
+    const missingEffort = unsupported.includes("unknown_effort");
+    const why = request.locale === "zh"
+      ? missingEffort ? "本次没有完整记录实际 RPE，无法判断训练强度。下次可在完成组时填写。" : "本次记录不足以支持这些调整，先保留当前计划。"
+      : missingEffort ? "Some sets have no reported RPE. Log effort next time to review intensity." : "This workout does not support these changes. Keep your current plan.";
+    return { status: "nochange", review: { outcome: "nochange", why, evidence: [] } };
+  }
   const prepared = await deps.agent.prepare(owner, request.requestKey, snapshot, context, applyReview(plan, parsed.data.changes),
     { type: "workout_review", data: { sessionId: request.sessionId, review: parsed.data, basePlan: plan } });
   if (!prepared.ok) return { status: "unavailable", error: prepared.error };

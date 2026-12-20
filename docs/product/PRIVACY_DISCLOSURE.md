@@ -40,9 +40,11 @@ calls, migrations, mail, paid services or M4 work are part of this change.
 
 ## Runtime facts and open checks
 
-- Parent task read-only checks: Supabase project region `ap-northeast-2`, Free
-  plan; built-in email service, no custom SMTP. The dashboard warns its built-in
-  mail service is unsuitable for production. No account/token values belong here.
+- The earlier read-only check identified Supabase Free in `ap-northeast-2`.
+  On 2026-12-20 Supabase switched to a restricted Resend sender for Auth emails.
+  The public notice now covers the email address, verification messages and
+  browser-generated reports. Check mail processor terms, delivery logs, regions
+  and deletion periods before final disclosures. Keep keys and links private.
 - On 2026-10-28 at 11:15:23 UTC, the additive production status response returned
   HTTP 200/no-store and identified `DeepSeek`, `https://api.deepseek.com` and
   configured model `deepseek-v4-flash`, without exposing keys or server URL paths.

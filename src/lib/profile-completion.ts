@@ -17,17 +17,12 @@ function toPositiveNumber(value: number | null | undefined): number {
   return parsed;
 }
 
-export function isGenderConfigured(gender: Gender | null | undefined): boolean {
-  return Boolean(gender && gender !== "unknown");
-}
-
 export function isBasicProfileComplete(settings: BasicProfileFields | null | undefined): boolean {
   if (!settings) {
     return false;
   }
 
   return (
-    isGenderConfigured(settings.gender) &&
     toPositiveNumber(settings.age) > 0 &&
     toPositiveNumber(settings.height) > 0 &&
     toPositiveNumber(settings.currentWeight) > 0 &&

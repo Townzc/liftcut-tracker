@@ -1,5 +1,6 @@
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
+import {trainingFixture,nutritionFixture} from "../fixtures/coach-plans";
 import {randomUUID} from "node:crypto";
 import type {PersonalEntry} from "../../src/lib/personal-records";
 const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="11111111-1111-4111-8111-111111111111";
@@ -154,3 +155,79 @@ test("changed settings block a pending plan and independent reads return both so
   await expect(page.getByTestId("coach-plan")).toContainText("请重新生成预览");expect(await count("training_plans")).toBe(0);await expect(page.getByRole("button",{name:"确认并应用",exact:true})).toHaveCount(0);
   await send(page,"同时核对体重和饮食 [mixed-read]");await expect(page.getByTestId("coach-sources").last().locator("summary")).toHaveText("查看依据 · 2");
 });
+
+for (const kind of ["training", "nutrition"] as const) {
+  test(`edited ${kind} plan uses a bound preview and survives a partial database failure`, async ({page}) => {
+    const training = kind === "training";
+    const history = (name: string, plan: unknown) => ({ id: randomUUID(), created_at: "2026-12-18", model_name: name,
+      prompt_version: "synthetic", status: "success", parsed_plan_json: plan });
+    // No model invocation. Only generation history is scripted. Preview, approval, execution and receipts are real.
+    await page.route("**/api/ai/history", route => route.fulfill({json: {ok: true, aiConfigured: false,
+      training: [history("训练历史样例", trainingFixture)], nutrition: [history("饮食历史样例", nutritionFixture)]}}));
+    await page.goto("/login"); await page.locator("#email").fill("p1-fixture@example.invalid");
+    await page.locator("#password").fill("p1-fixture-password");
+    await page.getByRole("button",{name:"登录",exact:true}).click();
+    await page.waitForURL(/\/(?:onboarding)?$/);
+    const table = training ? "training_plans" : "nutrition_plans";
+    const rows = async () => (await db.query(`select id,name,is_active from public.${table} where user_id=$1 order by id`, [owner])).rows;
+    if (!(await rows()).some(row => row.is_active)) {
+      const prior = [`agent-test-${randomUUID()}`, owner];
+      if (training) await db.query("insert into training_plans(id,user_id,name,is_active) values($1,$2,'Existing plan',true)", prior);
+      else await db.query(`insert into nutrition_plans(id,user_id,name,goal_type,daily_calorie_target,protein_target,carb_target,fat_target,notes,is_active)
+        values($1,$2,'Existing menu','maintenance',2000,110,255,60,'',true)`, prior);
+    }
+    const before = await rows();
+    expect(before.filter(row => row.is_active)).toHaveLength(1);
+    const plan = training ? trainingFixture : nutritionFixture;
+    const retired = await page.request.post(`/api/ai/save-${kind}-plan`, {headers:origin,data:{plan}});
+    expect(retired.status()).toBe(410);
+    expect((await retired.json()).error).toBe("PLAN_REVIEW_REQUIRED");
+    const input = {kind,plan,requestKey:randomUUID(),context:{weeklyDays:3,sessionMinutes:60,equipment:[],notes:""},timezone:"UTC"};
+    expect((await page.request.post("/api/agent/runs/preview",{headers:{...origin,"X-Workout-Owner":randomUUID()},data:input})).status()).toBe(409);
+    expect((await page.request.post("/api/agent/runs/preview",{headers:{...origin,"X-Workout-Owner":owner},data:{...input,activate:true}})).status()).toBe(400);
+    await page.goto("/plan/ai");
+    await page.getByRole("button",{name:training?/训练历史样例/:/饮食历史样例/}).click();
+    const reviewButton = page.getByRole("button",{name:training?"核对训练计划":"核对饮食计划",exact:true});
+    const dialog = page.getByRole("dialog");
+    await reviewButton.click();
+    await expect(dialog).toContainText(plan.plan_name);
+    await dialog.getByRole("button",{name:"放弃此方案"}).click();
+    await expect(reviewButton).toBeVisible();
+    expect(await rows()).toEqual(before);
+    await reviewButton.click();
+    await expect(dialog).toContainText(plan.plan_name);
+    const run = (await recent(page))[0];
+    expect(run.status).toBe("awaiting_approval");
+    expect(run.kind).toBe(kind);
+    expect(run.receipt).toBeNull();
+    expect(run.events.some((e:{type:string})=>e.type==="edited_plan_preview")).toBe(true);
+    expect(await rows()).toEqual(before);
+    const confirm = dialog.getByRole("button",{name:"确认并应用",exact:true});
+    const target = training ? "training_plan_exercises" : "nutrition_plan_meals";
+    // Failure after activation and parent rows were written must leave the old selection intact.
+    await db.query(`create function public.p0_editor_fault() returns trigger language plpgsql as $$
+      begin raise exception 'synthetic storage failure'; end $$;
+      create trigger p0_editor_fault before insert on public.${target} for each row execute function public.p0_editor_fault()`);
+    try {
+      await confirm.click();
+      await expect(page.getByRole("alert").filter({hasText:"WRITE_ROLLED_BACK"})).toBeVisible();
+      expect(await rows()).toEqual(before);
+      expect((await recent(page))[0].receipt).toBeNull();
+    } finally {
+      await db.query(`drop trigger p0_editor_fault on public.${target}; drop function public.p0_editor_fault()`);
+    }
+    await page.getByRole("button",{name:"刷新状态",exact:true}).click();
+    await page.getByRole("button",{name:"查看方案",exact:true}).click();
+    await confirm.click();
+    await expect(page.getByTestId("plan-receipt")).toBeVisible();
+    const applied = (await recent(page))[0];
+    expect(applied.id).toBe(run.id);
+    expect(applied.status).toBe("applied");
+    expect(applied.receipt.proposalId).toBe(run.proposal.proposalId);
+    const active = (await rows()).filter(r=>r.is_active);
+    expect(active).toHaveLength(1);
+    expect(active[0].id).toBe(applied.receipt.planId);
+    expect(active[0].name).toBe(plan.plan_name);
+    expect(await rows()).toHaveLength(before.length + 1);
+  });
+}

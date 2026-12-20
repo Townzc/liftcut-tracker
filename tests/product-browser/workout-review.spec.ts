@@ -15,7 +15,7 @@ async function planThroughLedger(page:Page){
   await page.getByRole("button",{name:"查看方案",exact:true}).click();await page.getByRole("button",{name:"确认并应用",exact:true}).click();
   await expect(page.getByTestId("plan-receipt")).toBeVisible();
 }
-async function finishSquats(page:Page){
+async function finishSquats(page:Page, effort=true){
   await page.goto("/today");await page.getByRole("button",{name:"开始训练",exact:true}).click();
   // The status still reads synced until the start is queued on disk, so wait for the server's session itself.
   const active=async()=>(await db.query("select prescription from workout_sessions where user_id=$1 and status='active'",[owner])).rows[0];
@@ -23,7 +23,9 @@ async function finishSquats(page:Page){
   const squat=(await active()).prescription.exercises.find((e:{name:string})=>e.name==="深蹲").id;
   for(const n of [1,2,3]){
     const row=page.getByTestId(`set-${squat}-${n}`);
-    await row.getByLabel("重量 (kg)").fill("60");await row.getByLabel("次数").fill("10");await row.getByRole("button",{name:"完成",exact:true}).click();
+    await row.getByLabel("重量 (kg)").fill("60");await row.getByLabel("次数").fill("10");
+    if(effort)await row.getByLabel("RPE",{exact:true}).fill("6");
+    await row.getByRole("button",{name:"完成",exact:true}).click();
     await expect(row).toContainText("已完成");await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
   }
   await page.getByRole("button",{name:"结束训练",exact:true}).click();await expect(page.getByTestId("workout-review")).toBeVisible();
@@ -73,7 +75,7 @@ test("a review is accepted one change at a time, applied once, survives a reload
   await page.screenshot({path:"node_modules/.cache/w1b/review-undone-mobile.png",fullPage:true});
 });
 
-test("a review whose plan changed afterwards is not applied and can be redone on the new plan",async({page})=>{
+test("one finished workout cannot keep increasing a changed plan on a second device",async({page})=>{
   await login(page);await planThroughLedger(page);await finishSquats(page);
   const card=page.getByTestId("workout-review");
   await card.getByRole("button",{name:"复盘这次训练",exact:true}).click();await expect(card.getByRole("checkbox")).toHaveCount(2);
@@ -81,7 +83,19 @@ test("a review whose plan changed afterwards is not applied and can be redone on
   await card.getByRole("checkbox").nth(1).uncheck();await card.getByRole("button",{name:"应用所选（1 项）",exact:true}).click();
   await expect(card.getByRole("alert")).toHaveText("复盘之后计划有变化，这条复盘已失效，可以重新复盘。");
   expect(await squatNow()).toEqual([{sets:4,rpe:7.5}]);
-  await card.getByRole("button",{name:"重新复盘",exact:true}).click();await expect(card.getByRole("checkbox")).toHaveCount(2);
-  await card.getByRole("button",{name:"应用所选（2 项）",exact:true}).click();await expect(card.getByRole("status")).toHaveText("已应用到训练计划。");
-  expect(await squatNow()).toEqual([{sets:5,rpe:8}]);
+  await card.getByRole("button",{name:"重新复盘",exact:true}).click();
+  await expect(card.getByRole("status")).toContainText("建议保持当前计划");
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  expect(await squatNow()).toEqual([{sets:4,rpe:7.5}]);
+});
+
+test("an invented low RPE cannot raise targets or create an approval when the user left effort blank",async({page})=>{
+  await login(page); await planThroughLedger(page); await finishSquats(page,false);
+  const card=page.getByTestId("workout-review"), before=await runs();
+  await card.getByRole("button",{name:"复盘这次训练",exact:true}).click();
+  await expect(card.getByRole("status")).toContainText("没有完整记录实际 RPE");
+  await expect(card).not.toContainText("RPE 偏低");
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  expect(await runs()).toEqual(before);
+  expect(await squatNow()).toEqual([{sets:3,rpe:7}]);
 });

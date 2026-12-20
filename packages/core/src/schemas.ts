@@ -74,6 +74,7 @@ export const trainingPlanSchema = z.object({
 
 export const exerciseLogSchema = z.object({
   recordedSets: z.number().int().min(1).optional(),
+  perHandLoad: z.strictObject({ value: z.number().min(0).max(1000), unit: z.enum(["kg", "lb"]) }).optional(),
   setIndex: z.number().int().min(1).optional(),
   id: z.string().min(1).optional().default(""),
   workoutLogId: z.string().min(1).optional().default(""),

@@ -17,10 +17,11 @@ export function PlanProgressBar({ day, total, en }: { day: number | null; total:
 
 export function CurrentPlanCard() {
   const en = useLocale() === "en";
-  const { plan, progress, hasPlan, loading, error, refresh } = useCurrentPlan();
+  const { plan, progress, hasPlan, loading, error, refresh, owner } = useCurrentPlan();
   if (loading && !hasPlan) return <div className="mb-6 rounded-2xl border p-5 text-sm text-muted-foreground" role="status">{en ? "Loading your plan…" : "正在读取当前计划…"}</div>;
   if (error) return <div className="mb-6 rounded-2xl border p-5 text-sm"><p>{en ? "Your current plan could not be refreshed." : "暂时无法刷新当前计划."}</p><Button variant="ghost" onClick={() => void refresh()}>{en ? "Try again" : "重试"}</Button></div>;
-  return <Link prefetch={true} href={hasPlan ? "/current-plan" : "/agent?prompt=" + encodeURIComponent(en ? "Help me create a training plan" : "帮我制定一个训练计划")}
+  const createPlanLink = owner ? "/agent?prompt=" + encodeURIComponent(en ? "Help me create a training plan" : "帮我制定一个训练计划") : "/plan";
+  return <Link prefetch={true} href={hasPlan ? "/current-plan" : createPlanLink}
     className="mb-6 block rounded-2xl border p-5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-6" data-testid="current-plan-card">
     <div className="flex items-center justify-between gap-4">
       <span className="flex items-center gap-2.5 text-sm font-medium"><Dumbbell className="size-4" aria-hidden="true" />{en ? "Current plan" : "当前计划"}</span>
@@ -34,6 +35,8 @@ export function CurrentPlanCard() {
       </div>
       <PlanProgressBar day={progress.calendarDay} total={progress.totalDays} en={en} />
       <p className="mt-4 truncate text-xs text-muted-foreground">{progress.nextDay ? `${en ? "Up next" : "下次训练"} · ${progress.nextDay.title}` : (en ? "All training days recorded. View your plan." : "所有训练日已有记录，查看计划.")}</p>
-    </> : <p className="mt-4 text-sm text-muted-foreground">{en ? "Create a plan with Agent. It will appear here once confirmed." : "让 Agent 制定计划，确认后就会出现在这里."}</p>}
+    </> : <p className="mt-4 text-sm text-muted-foreground">
+      {owner ? (en ? "Create a plan with Agent. It will appear here once confirmed." : "让 Agent 制定计划，确认后就会出现在这里.") : (en ? "Create or import a plan on this device" : "在本机创建或导入训练计划")}
+    </p>}
   </Link>;
 }

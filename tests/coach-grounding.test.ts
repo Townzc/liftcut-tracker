@@ -30,6 +30,24 @@ test("meal prose preserves unknown nutrients and explicit zero",()=>{
   assert.equal(zero.kind==="food"&&zero.calories,0);assert.equal(zero.kind==="food"&&zero.protein,0);
   assert.throws(()=>groundPersonal({...p,caloriesQuote:"600 kcal"},["中午吃了一碗牛肉面"],day),/QUOTE_NOT/);
 });
+test("food tools cannot extract a meal from a denial, a plan or a question even on a later turn",()=>{
+  const food={...empty,kind:"food",mealQuote:"午餐",foodQuote:"鸡肉饭"};
+  for(const source of ["午餐我没吃鸡肉饭","午餐准备吃鸡肉饭","午餐鸡肉饭吃了吗","午餐想吃鸡肉饭","午餐吃鸡肉饭合适吗"]){
+    assert.throws(()=>groundPersonal(food,[source],day),/NOT_AN_ACTUAL/,source);
+    assert.throws(()=>groundPersonal(food,[source,"把刚才的午餐记一下"],day),/QUOTE_NOT/,source);
+  }
+  const english={...food,mealQuote:"lunch",foodQuote:"rice"};
+  assert.throws(()=>groundPersonal(english,["I didn't eat rice for lunch"],day),/NOT_AN_ACTUAL/);
+  assert.throws(()=>groundPersonal(food,["2026-10-15 午餐鸡肉饭"],day),/DATE/);
+  assert.throws(()=>groundPersonal({...empty,kind:"body",weightQuote:"70kg"},["2026-10-15 体重70kg","再补记一下"],day),/QUOTE_NOT|DATE/);
+  const positive=groundPersonal(food,["午餐没吃鸡肉饭","刚才午餐吃了鸡肉饭，热量没查到"],day);
+  assert.deepEqual(positive,{kind:"food",date:day,foodName:"鸡肉饭",mealType:"lunch",calories:null,protein:null});
+  assert.equal(groundPersonal(english,["I had rice for lunch, not sure about the calories"],day).kind,"food");
+  assert.equal(groundPersonal(english,["I had rice for lunch and didn't check the calories"],day).kind,"food");
+  assert.equal(groundPersonal(food,["午餐鸡肉饭，没记热量"],day).kind,"food");
+  assert.equal(groundPersonal({...food,dateQuote:"2026-10-12"},["2026-10-12 午餐鸡肉饭"],day).date,"2026-10-12");
+  assert.throws(()=>groundPersonal(food,["2026-10-12 午餐鸡肉饭"],day),/DATE/);
+});
 test("goals, negatives, hypothetical reports and future dates do not create drafts",()=>{
   for(const text of ["目标体重七十公斤","假如体重七十公斤","不要记录体重七十公斤","明天体重七十公斤"])
     assert.throws(()=>groundPersonal({...empty,kind:"body",weightQuote:"七十公斤"},[text],day),/NOT_AN_ACTUAL/);

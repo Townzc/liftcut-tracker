@@ -271,4 +271,27 @@
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 }
 
+/* Reserve the shell header and bottom navigation. Let the messages shrink,
+   keeping the actual composer height, including the optional exercise picker.
+   Expanded tools and very short screens use regular document scrolling. */
+@media (min-height: 33rem) {
+  .coach-workspace[data-compact="true"] {
+    --coach-chrome: 9.25rem;
+    --coach-guest: 0px;
+    --coach-pending: 0px;
+    max-height: calc(100dvh - var(--coach-chrome) - var(--coach-guest) - var(--coach-pending) - env(safe-area-inset-bottom));
+  }
+  .coach-workspace[data-compact="true"] > :not([role="log"]) { flex-shrink: 0; }
+  .coach-workspace[data-compact="true"][data-guest="true"] { --coach-guest: 2.5rem; }
+  .coach-workspace[data-compact="true"][data-pending="true"] { --coach-pending: 3.5rem; }
+}
+@media (min-width: 40rem) and (min-height: 33rem) {
+  .coach-workspace[data-compact="true"] { --coach-chrome: 10.25rem; }
+}
 
+
+@media (max-height: 40rem) {
+  /* Home and account settings remain in the bottom navigation. */
+  header[data-agent-page="true"] { display: none; }
+  .coach-workspace[data-compact="true"] { --coach-chrome: 5.25rem; }
+}

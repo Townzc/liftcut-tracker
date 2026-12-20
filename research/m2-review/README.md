@@ -16,28 +16,41 @@ without calling a paid model. Plan: [M2 split](../../docs/product/M2_SPLIT.md), 
   bounds, and writes `results/summary.json`. CI runs it with `--check`, so a changed
   generator, scorer or recording fails until its new summary is committed.
 
-## Metrics (`@liftcut/core/eval/review-eval`)
+## Metrics
+
+[The scorer](../../packages/core/src/eval/review-eval.ts) separates proposal errors
+from what a person could see or approve. Counts are per case and can overlap.
 
 | Metric | Meaning |
 | --- | --- |
-| `typeValid` | Answers that parse as the closed review schema |
-| `evidenceReal` | Cited set ids that exist and belong to the cited exercise, out of all citations |
-| `shown` | Answers that pass every check (`reviewProblems`) and would reach the user |
-| `unwarrantedChanges` | Shown changes on a case that warrants none: the main failure ("changed when it should not") |
-| `missedChanges` | Warranted cases with no shown change, counting invalid or missing answers |
-| `wrongDirection` | Warranted cases where a shown sets/RPE change goes the other way |
+| `typeValid` | Answers accepted by the closed schema. Set deltas are limited to ±1 and RPE deltas to ±0.5. |
+| `evidenceReal` | Fraction of cited set IDs that exist and match the cited exercise across schema-valid answers. |
+| `problems` | Structural, plan, range or citation failures before judging direction. |
+| `unwarrantedChanges` | Structurally valid changes on a no-change case, or edits to an unintended exercise. |
+| `wrongExercise` | A warranted case includes an edit to a different exercise, even alongside a correct edit. |
+| `wrongChangeType` | A structural edit to the intended exercise on a case requiring a directional change. |
+| `missedChanges` | No structurally valid directional adjustment for the intended exercise. |
+| `wrongDirection` | A proposed sets or RPE adjustment for that exercise goes the wrong way. |
+| `blockedForEvidence` | The [runtime evidence checks](../../packages/core/src/review-changes.ts) reject a structurally valid answer. |
+| `shown` | Answers passing both stages, including valid no-change answers. |
+| `incorrectChangesShown` | A wrong, extra or unwarranted edit passes both stages. |
+| `missedAfterChecks` | No correct directional change for the intended exercise survives both stages. |
 
 ## Current results
 
-Only the two bounds exist. They are not models:
-- `bound-always-nochange` misses all 16 warranted changes.
-- `bound-always-add-set` makes 32 unwarranted changes and goes the wrong way on 8 cases.
+The [48-case replay](results/summary.json) contains two deterministic baselines.
+The always-no-change baseline misses all 16 warranted cases. Always adding a set
+produces 32 unwarranted changes and eight wrong directions. The evidence checks
+block 40 answers. Eight changes pass, zero incorrect edits reach the user, and
+eight useful changes are still missing.
 
-They only show that the score separates the two failure modes. No real model has been
-recorded yet (未运行): the DeepSeek key in this environment is refused with 401. Once a key
-works, run `node --import tsx research/m2-review/scripts/record.ts --name deepseek-chat-v1`,
-then `npm run m2:review`, and commit the recording with its summary.
+The [wrong-target regression](../../tests/review-eval.test.ts) gives the correct
+direction and a real set ID for the wrong exercise in every warranted case.
+All 16 are flagged and blocked even though the citation metric alone is perfect.
 
-Limitations: the labels are rules about synthetic patterns, not coaching judgments on real
-users. Equipment is empty, so the replacement change type is not exercised. Answers are
-recorded at temperature 0 and replayed, so a recording measures one model version at one time.
+These labels describe synthetic patterns. Each date represents one session here.
+Production identifies the reviewed session by ID and checks its prescription.
+The labels accept either a sets or an RPE change of the permitted size. Equipment
+is empty, so replacement quality is unmeasured. No paid model answers were
+recorded for this replay. A separate model evaluation requires explicit budget
+approval, a fixed version and a recorded sample.

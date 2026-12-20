@@ -14,8 +14,10 @@ off pending their separate signed-device gates. Existing owner-bound deletion
 intents/receipts retain recovery. No real user may be deleted for release testing.
 Future production-secret changes still require explicit maintainer approval.
 
-Custom SMTP and signed iPhone email-return acceptance are still pending; local
-captured mail and Expo/JavaScript checks cannot substitute for them.
+Custom SMTP is configured. The authorized hosted signup and recovery checks
+on 2026-12-20 used synthetic data and one Gmail alias. See the
+[account checks](APP_STORE_READINESS.md#current-free-preparation-and-remaining-activation-gates).
+Signed iPhone email-return acceptance and cross-provider delivery checks remain open.
 
 ## Avatar ownership — independent security boundary
 

@@ -3,6 +3,7 @@
 import type { StateCreator } from "zustand";
 import type { TrackerState } from "../use-tracker-store";
 import {ownerLifecycle} from "@/lib/owner-lifecycle";
+import { resetGuestRecords } from "@/services/guest-fact-migration";
 import {
   GUEST_USER_ID,
   createEmptySnapshot,
@@ -13,11 +14,7 @@ import {
   sortFoodLogs,
   sortWorkoutLogs,
 } from "../utils";
-import {
-  fetchUserDataBundle,
-  saveTrainingPlan,
-  upsertUserSettings,
-} from "@/services/data-repository";
+import { fetchUserDataBundle } from "@/services/data-repository";
 
 export type InitSlice = Pick<
   TrackerState,
@@ -98,6 +95,7 @@ export const createInitSlice: StateCreator<TrackerState, [], [], InitSlice> = (s
   },
   resetAllData: async () => {
     if (isGuestMode(get())) {
+      if (get().authMode !== "guest" || get().userId !== GUEST_USER_ID) throw Error("ACCOUNT_CHANGED");
       const snapshot = normalizeSnapshotForUser(createEmptySnapshot(GUEST_USER_ID), GUEST_USER_ID);
       set({
         ...snapshot,
@@ -106,21 +104,17 @@ export const createInitSlice: StateCreator<TrackerState, [], [], InitSlice> = (s
         bodyMetricLogs: sortBodyLogs(snapshot.bodyMetricLogs),
         trainingPlanList: listFromPlan(snapshot.trainingPlan),
         guestSnapshot: snapshot,
-        guestDataDirty: true,
+        guestDataDirty: false,
         selectedWeek: 1,
         selectedDay: 1,
         loading: false,
         error: null,
       });
+      resetGuestRecords();
       return;
     }
 
-    const resolvedUserId = await get().ensureUserId();
-
-    const snapshot = createEmptySnapshot(resolvedUserId);
-    await upsertUserSettings(resolvedUserId, snapshot.settings);
-    await saveTrainingPlan(resolvedUserId, snapshot.trainingPlan);
-    await get().refreshUserData();
+    throw Error("GUEST_ONLY");
   },
   getSnapshot: () => {
     const state = get();

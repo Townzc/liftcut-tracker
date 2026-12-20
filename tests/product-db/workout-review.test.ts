@@ -70,8 +70,19 @@ test("a requested review becomes a ledger proposal only when its closed changes 
       const outcome = await reviewWorkout(other, request(session.id), { pool: workoutPool, agent, model: async () => { throw new Error("must not call the model"); } });
       assert.deepEqual(outcome, { status: "unavailable", error: "NO_FINISHED_SETS" });
     });
+    await t.test("real rows alone cannot justify a decrease or duplicated evidence", async () => {
+      const before = (await runs()).rows.length;
+      for (const delta of [-1, 1]) {
+        const result = await reviewWorkout(owner, request(session.id), { pool: workoutPool, agent, model: scripted(ids => ({
+          outcome: "changes", changes: [{ type: "adjust_sets", exercise: "深蹲", delta, why: "错误建议",
+            evidence: delta < 0 ? ids.slice(0,3) : [ids[0], ids[0]] }],
+        })) });
+        assert.equal(result.status, "nochange");
+      }
+      assert.equal((await runs()).rows.length, before);
+    });
     const twoChanges = scripted(ids => ({ outcome: "changes", changes: [{ type: "adjust_sets", exercise: "深蹲", delta: 1, why: "三组都很轻松", evidence: ids.slice(0, 2) },
-      { type: "adjust_rpe", exercise: "深蹲", delta: -0.5, why: "最后一组偏重", evidence: ids.slice(2, 3) }] }));
+      { type: "adjust_rpe", exercise: "深蹲", delta: 0.5, why: "完成目标次数且强度偏低", evidence: ids.slice(2, 3) }] }));
     const squatNow = async () => (await admin.query(`select e.sets, e.target_rpe::float as rpe from training_plan_exercises e join training_plan_days d on d.id=e.day_id
       join training_plan_weeks w on w.id=d.week_id join training_plans p on p.id=w.training_plan_id
       where p.user_id=$1 and p.is_active and w.week_number=1 and d.day_number=1 and e.name='深蹲'`, [owner])).rows[0];
@@ -107,12 +118,12 @@ test("a requested review becomes a ledger proposal only when its closed changes 
       const older = proposed(await reviewWorkout(owner, request(session.id), { pool: workoutPool, agent, model: twoChanges }));
       const newer = proposed(await reviewWorkout(owner, request(session.id), { pool: workoutPool, agent, model: twoChanges }));
       const key = randomUUID();
-      const easier = proposed(await acceptReview(owner, { runId: newer.id, requestKey: key, timezone: "UTC", accepted: [1] }, { agent }));
+      const adjustedEffort = proposed(await acceptReview(owner, { runId: newer.id, requestKey: key, timezone: "UTC", accepted: [1] }, { agent }));
       assert.deepEqual(await rollbackReview(owner, { runId: newer.id, requestKey: key, timezone: "UTC" }, { agent }), { status: "unavailable", error: "KEY_CONFLICT" });
-      await apply(easier);
-      assert.deepEqual(await squatNow(), { sets: 3, rpe: 6.5 });
-      const again = { runId: easier.id, requestKey: randomUUID(), timezone: "UTC", accepted: [0] }; // All of it, after it was applied.
-      assert.deepEqual([proposed(await acceptReview(owner, again, { agent })).id, await status(easier.id)], [easier.id, "applied"]);
+      await apply(adjustedEffort);
+      assert.deepEqual(await squatNow(), { sets: 3, rpe: 7.5 });
+      const again = { runId: adjustedEffort.id, requestKey: randomUUID(), timezone: "UTC", accepted: [0] }; // All of it, after it was applied.
+      assert.deepEqual([proposed(await acceptReview(owner, again, { agent })).id, await status(adjustedEffort.id)], [adjustedEffort.id, "applied"]);
       assert.deepEqual(await acceptReview(owner, { runId: older.id, requestKey: randomUUID(), timezone: "UTC", accepted: [0] }, { agent }),
         { status: "unavailable", error: "CONTEXT_STALE" });
       assert.deepEqual(await acceptReview(owner, { runId: older.id, requestKey: randomUUID(), timezone: "UTC", accepted: [3] }, { agent }),

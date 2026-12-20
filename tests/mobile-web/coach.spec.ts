@@ -67,7 +67,7 @@ test("a body entry drafted in the phone chat is saved once, after confirmation, 
     await expect(turn).toContainText("体重 · 72.5 kg"); await expect(turn).toContainText("腰围 · — cm");
     expect(await entries()).toHaveLength(before.length); // A draft is not a record.
     await turn.getByRole("button", { name: "确认补录" }).dblclick();
-    await expect(turn).toContainText("已加入待同步");
+    await expect(turn).toContainText("已保存，服务端记录已确认");
     await expect.poll(async () => (await entries()).length).toBe(before.length + 1);
     const saved = (await entries()).find(r => !before.includes(r.id))!.request;
     expect([saved.entry.kind, saved.entry.weightKg, saved.entry.waistCm, saved.text]).toEqual(["body", 72.5, null, "昨天早上秤了一下，是七十二点五公斤，帮我补上吧"]);
@@ -75,5 +75,78 @@ test("a body entry drafted in the phone chat is saved once, after confirmation, 
   } finally {
     await page.unrouteAll({ behavior: "wait" }); // Drain before removing this test's confirmed records.
     await db.query("delete from personal_record_events where user_id=$1 and not (id = any($2))", [user, before]);
+  }
+});
+
+test("a rejected body draft survives restart, needs explicit removal, and the next entry survives a lost receipt", async ({ page }) => {
+  page.setDefaultTimeout(10000);
+  const sent: Sent[] = [], attempts: string[] = [], errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await relay(page, sent);
+  const entries = async () => (await db.query("select id,request from personal_record_events where user_id=$1", [user])).rows;
+  const before = (await entries()).map(r => r.id);
+  let rejected = 0, committed = 0;
+  await page.route("**/api/personal-records", async route => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fallback();
+    sent.push({ url: request.url(), authorization: request.headers().authorization, cookie: request.headers().cookie });
+    attempts.push(request.postData()!);
+    if (attempts.length === 1) {
+      // The issued proof is for 72.5 kg. A different value must be rejected by the real write API.
+      const cmd = request.postDataJSON();
+      const response = await route.fetch({ postData: { ...cmd, entry: { ...cmd.entry, weightKg: 80 } } });
+      rejected = response.status();
+      return route.fulfill({ response, headers: { ...response.headers(), "access-control-allow-origin": "http://localhost:8099" } });
+    }
+    if (attempts.length === 2) {
+      const response = await route.fetch();
+      committed = response.status();
+      return route.abort("failed"); // Commit succeeded. The phone never saw that receipt.
+    }
+    return route.fallback();
+  });
+  try {
+    await signIn(page);
+    const coach = page.getByRole("link", { name: "教练" });
+    await coach.click();
+    await page.getByRole("button", { name: "同意并开启" }).click();
+    const turn = page.getByTestId("coach-turn").last();
+    const submit = async () => {
+      await page.getByLabel("发给训练助手").fill("昨天早上秤了一下，是七十二点五公斤，帮我补上吧");
+      await page.getByRole("button", { name: "发送", exact: true }).click();
+      await turn.getByRole("button", { name: "确认补录" }).click();
+    };
+    const remove = page.getByRole("button", { name: "移除这条待同步记录", exact: true });
+    await submit();
+    await expect(remove).toBeVisible();
+    expect(rejected).toBe(409);
+    await expect(turn).not.toContainText("已保存，服务端记录已确认");
+    await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+    await page.reload();
+    await expect(page).toHaveURL(/\/coach$/);
+    await expect(remove).toBeVisible();
+    await expect(page.getByText(/体重 · 72.5 kg/).last()).toBeVisible();
+    await remove.click();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(remove).toBeVisible();
+    expect(attempts).toHaveLength(1);
+    expect(await entries()).toHaveLength(before.length);
+    await remove.click();
+    await page.getByRole("button", { name: "确认移除并继续同步" }).click();
+    await expect(remove).toHaveCount(0);
+    await submit();
+    await expect.poll(() => committed).toBe(200);
+    await expect(turn).toContainText("已加入待同步");
+    await expect(turn).toContainText("已保存，服务端记录已确认", { timeout: 15000 });
+    expect(attempts).toHaveLength(3);
+    expect(attempts[1]).toBe(attempts[2]);
+    const saved = (await entries()).filter(r => !before.includes(r.id));
+    expect(saved).toHaveLength(1);
+    expect(saved[0].id).toBe(JSON.parse(attempts[1]).id);
+    expect(saved[0].request.entry.weightKg).toBe(72.5);
+    expectBearerOnly(sent); expect(errors).toEqual([]);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" });
+    await db.query("delete from personal_record_events where user_id=$1 and id=any($2)", [user, attempts.map(body => JSON.parse(body).id)]);
   }
 });

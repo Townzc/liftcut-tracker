@@ -1,3 +1,4 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test,expect,type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
@@ -20,13 +21,12 @@ test.afterEach(async({context},info)=>{
 });
 test.afterAll(async()=>{await db.query("delete from training_plans where id=$1",[plan]);await db.end();});
 async function login(page:Page,email="p1-fixture@example.invalid") {
-  await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email);
   await page.locator('button[type="submit"]').click();await page.waitForURL(/\/(?:onboarding)?$/);
 }
 async function logout(page:Page) {
   await page.goto("/settings/account");
-  await page.getByRole("button",{name:"退出登录",exact:true}).click();
-  await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);
+  await signOutFromSettings(page);
 }
 const synced=async(page:Page)=>await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
 async function start(page:Page) {

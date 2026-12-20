@@ -78,3 +78,24 @@ test("all drafts satisfy bounds, explicit report sources and require downstream 
     }
   }
 });
+
+test("confirmed extra sets do not lock other exercises, corrections, skips, or finishing", () => {
+  const exercises = [{name:"卧推",id:"bench",setCount:2},{name:"深蹲",id:"squat",setCount:3}];
+  const actuals = [1,2,3].map(setIndex => ({id:"r"+setIndex,exerciseId:"bench",setIndex,revision:2,
+    status:"done" as const,weightKg:60,reps:8,rpe:null}));
+  for (const status of ["done","voided"] as const) {
+    const context = {exercises,actuals:[...actuals.slice(0,2),{...actuals[2],status}]};
+    for (const [text, kind] of [["深蹲 60公斤 8次","record"],["更正卧推第1组7次","correct"],["跳过深蹲第2组","skip"],["结束训练","end"]]) {
+      const result = parseWorkoutLog(text,context);
+      assert.equal(result.status === "draft" && result.draft.kind,kind,text+" after "+status);
+    }
+    const last = parseWorkoutLog("更正卧推最后一组7次",context);
+    assert.equal(last.status === "draft" && last.draft.kind === "correct" && last.draft.recordId,status === "done" ? "r3" : "r2");
+    assert.equal(parseWorkoutLog("更正卧推第3组7次",context).status,status === "done" ? "draft" : "clarify");
+    // Recognition of a confirmed extra must never allow an unreviewed new extra.
+    assert.deepEqual(parseWorkoutLog("卧推 60公斤 8次",context),{status:"clarify",reason:"set_unavailable"});
+  }
+  for (const setIndex of [0,1.5,101]) assert.deepEqual(parseWorkoutLog("结束训练",
+    {exercises,actuals:[{...actuals[0],setIndex}]}),{status:"clarify",reason:"invalid_context"});
+  assert.equal(parseWorkoutLog("结束训练",{exercises,actuals:[{...actuals[0],setIndex:100}]}).status,"draft");
+});

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AiTrainingPlan } from "./ai-schemas";
 import { exerciseCatalog, replacementCandidates, type Equipment } from "./exercise-catalog";
 import { clonePlain } from "./plain-data";
+import type { ReviewSet } from "./review-prompt";
 import { ruleForExercise } from "./progression";
 
 /**
@@ -52,6 +53,62 @@ export function reviewProblems(plan: AiTrainingPlan, review: Review, cited: Revi
       problems.push(`replacement_not_allowed:${c.exercise}`);
   }
   return problems;
+}
+
+/**
+ * A real set ID is necessary but does not justify changing an unrelated or steady lift.
+ * Check the entire selected session, not just the rows a model cherry-picked. Older
+ * sets may support a recurring miss but can never stand in for a missing current set.
+ * These are conservative proposal filters, not prescriptions for a load.
+ */
+export function reviewSupportProblems(plan: AiTrainingPlan, review: Review, rows: readonly ReviewSet[], current: ReadonlySet<string>,
+  prescription?: readonly { name: string; sets: number; repRange: string; targetRpe: number }[]): string[] {
+  if (review.outcome === "nochange") return [];
+  const problems = new Set<string>();
+  for (const change of review.changes) {
+    const all = rows.filter(s => s.exercise === change.exercise);
+    const latest = all.filter(s => current.has(s.id));
+    if (!latest.some(s => change.evidence.includes(s.id))) {
+      problems.add("no_current_evidence");
+      continue;
+    }
+    if (new Set(change.evidence).size !== change.evidence.length) problems.add("duplicate_evidence");
+    const targets = occurrences(plan, change.exercise), first = targets[0];
+    // A name-only operation would otherwise silently change different prescriptions.
+    if (!first || targets.some(t => t.sets !== first.sets || t.rep_range !== first.rep_range || t.target_rpe !== first.target_rpe)) {
+      problems.add("ambiguous_target");
+      continue;
+    }
+    if (prescription) {
+      const matches = prescription.filter(e => e.name === change.exercise);
+      if (matches.length !== 1 || matches[0].sets !== first.sets || matches[0].repRange !== first.rep_range || matches[0].targetRpe !== first.target_rpe) {
+        problems.add("prescription_changed");
+        continue;
+      }
+    }
+    const rule = ruleForExercise({ sets: first.sets, repRange: first.rep_range });
+    if (!rule || rule.kind === "timed") { problems.add("unclear_rep_target"); continue; }
+    const low = rule.kind === "linear" ? rule.reps : rule.minReps;
+    const high = rule.kind === "linear" ? rule.reps : rule.maxReps;
+    const easy = (s: ReviewSet) => s.status === "done" && s.reps !== null && s.reps >= high
+      && s.rpe !== null && s.rpe <= first.target_rpe - 1;
+    const missed = (s: ReviewSet) => s.status === "done" && s.reps !== null && s.reps < low
+      && s.rpe !== null && s.rpe >= first.target_rpe + 1;
+    const enough = latest.length >= Math.max(2, first.sets)
+      && new Set(latest.map(s => s.setIndex)).size === latest.length;
+    const prior = all.filter(s => s.date < latest[0].date).sort((a, b) => b.date.localeCompare(a.date));
+    const previous = prior.filter(s => s.date === prior[0]?.date);
+    const repeatedMisses = enough && latest.every(missed) && previous.length >= Math.max(2, first.sets) && previous.every(missed);
+    const allEasy = enough && latest.every(easy);
+    if (change.type === "adjust_sets" || change.type === "adjust_rpe") {
+      if (latest.some(s => s.status === "done" && s.rpe === null)) problems.add("unknown_effort");
+      if (change.delta > 0 ? !allEasy : !repeatedMisses) problems.add("unsupported_direction");
+    } else {
+      const repeatedSkips = latest.every(s => s.status === "skipped") && previous.length > 0 && previous.every(s => s.status === "skipped");
+      if (!repeatedMisses && !(change.type === "replace_exercise" ? repeatedSkips : allEasy)) problems.add("unsupported_structure");
+    }
+  }
+  return [...problems];
 }
 
 /** The plan after the accepted changes. Pure: the input plan is not modified. */

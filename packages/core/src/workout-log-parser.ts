@@ -19,10 +19,12 @@ const integer = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <
 function contextValid(c: ParseContext): boolean {
   const ids = new Set(c.exercises.map(e => e.id));
   if (ids.size !== c.exercises.length || c.exercises.some(e => !e.id || !e.name.trim() || !integer(e.setCount,100) || e.setCount < 1)) return false;
+  // A reviewed extra can be confirmed, corrected or voided beyond the plan.
+  // Read the same bounds as persisted sets. New rule drafts still use planned slots only.
   const slots = new Set<string>(), records = new Set<string>();
   for (const r of c.actuals) {
     const e = c.exercises.find(e => e.id === r.exerciseId), slot = `${r.exerciseId}:${r.setIndex}`;
-    if (!e || !r.id || records.has(r.id) || slots.has(slot) || !integer(r.setIndex,e.setCount) || r.setIndex < 1 || !integer(r.revision,1e9) || r.revision < 1
+    if (!e || !r.id || records.has(r.id) || slots.has(slot) || !integer(r.setIndex,100) || r.setIndex < 1 || !integer(r.revision,1e9) || r.revision < 1
       || !["done","skipped","voided"].includes(r.status)
       || (r.weightKg !== null && (!Number.isFinite(r.weightKg) || r.weightKg < 0 || r.weightKg > 1000))
       || (r.reps !== null && !integer(r.reps,100))

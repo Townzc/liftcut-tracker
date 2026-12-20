@@ -6,7 +6,7 @@ import { accountAuth, apiBase, apiHeaders } from "./api";
 import { MobileOutbox } from "./outbox";
 import { outboxApi } from "./outbox-api";
 import { outboxStore } from "./outbox-store";
-import { PersonalQueue } from "./personal-queue";
+import { PersonalQueue, personalResponseStatus } from "./personal-queue";
 import { startQueueSync } from "./queue-sync";
 import { useSession } from "./session";
 import { ownerRuntime } from "./owner-runtime";
@@ -24,7 +24,9 @@ export function WorkoutProvider({ children }: PropsWithChildren) {
   const outbox = useMemo(() => owner ? new MobileOutbox(owner, outboxStore, outboxApi(credentials), setState) : null, [owner, credentials]);
   const personal = useMemo(() => owner ? new PersonalQueue(owner, AsyncStorage, async (body, signal) => {
     const auth = credentials();
-    return auth ? (await fetch(`${apiBase}/api/personal-records`, { method: "POST", headers: apiHeaders(auth, true), body, signal })).status : 401;
+    if (!auth) return 401;
+    const response = await fetch(`${apiBase}/api/personal-records`, { method: "POST", headers: apiHeaders(auth, true), body, signal });
+    return personalResponseStatus(response, body);
   }) : null, [owner, credentials]);
   const worker = useMemo(() => ({ stop: () => { outbox?.dispose(); personal?.dispose(); },
     idle: async () => { await Promise.all([outbox?.whenIdle(), personal?.whenIdle()]); } }), [outbox, personal]);

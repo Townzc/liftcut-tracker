@@ -22,6 +22,22 @@ const proposal = { exerciseId: "row", kind: "record" as const, weightQuote: null
   repsQuotes: ["9次"], rpeQuote: null as string | null, rpeScope: null as "last" | "each" | null,
   correctionSet: null as number | "last" | null };
 
+test("legacy workout and standalone tools cannot silently drop stated facts", () => {
+  const s = session();
+  const p = { exerciseQuote: "坐姿划船", dateQuote: null, weightQuote: null, repsQuote: "9次", setsQuote: null, rpeQuote: null };
+  for (const text of ["坐姿划船3组9次", "坐姿划船22公斤9次", "坐姿划船9次，RPE 7"]) {
+    assert.throws(() => groundWorkout(proposal, [text], s), /WORKOUT_/);
+    assert.throws(() => groundExercise(p, [text], "2026-10-21"), /WORKOUT_/);
+  }
+  assert.throws(() => groundExercise({ ...p, repsQuote: null, weightQuote: "22公斤" },
+    ["坐姿划船22公斤9次"], "2026-10-21"), /WORKOUT_REPS/);
+  assert.throws(() => groundExercise(p, ["坐姿划船9次、9次"], "2026-10-21"), /WORKOUT_/);
+  assert.throws(() => groundWorkout({ ...proposal, repsQuotes: ["9次", "8次"] },
+    ["坐姿划船3组9次、8次"], s), /SET_COUNT/);
+  assert.equal(groundWorkout({ ...proposal, repsQuotes: ["9次", "8次"] },
+    ["坐姿划船2组9次、8次"], s).draft.kind, "record");
+});
+
 test("standalone exercise memory enforces current roles too, with explicit historical dates allowed", () => {
   const p = { exerciseQuote: "坐姿划船", dateQuote: null as string | null, weightQuote: null as string | null,
     repsQuote: "9次", setsQuote: null as string | null, rpeQuote: null };

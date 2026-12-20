@@ -1,10 +1,11 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="11111111-1111-4111-8111-111111111111";
 async function login(page:Page,email="p1-fixture@example.invalid") {
-  await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email);
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);
 }
 async function send(page:Page,text:string){const count=await page.getByTestId("coach-turn").count();await page.getByLabel("发给训练助手",{exact:true}).fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn")).toHaveCount(Math.min(count+1,40),{timeout:20000});}
@@ -26,7 +27,7 @@ test("Agent composer appears while workout data is still loading; tools stay ins
 });
 
 test("settings opens real subpages with the Settings tab selected and no disclosure menus",async({page})=>{
-  await login(page);await expect(page.getByRole("heading",{name:"把注意力留给自己."})).toBeVisible();
+  await login(page);await expect(page.getByRole("heading",{name:"今天"})).toBeVisible();
   await expect(page.getByText("今天想聊点什么？",{exact:true})).toHaveCount(0);
   const nav=page.getByRole("navigation");await nav.getByRole("link",{name:"设置",exact:true}).click();
   await expect(page.getByTestId("settings-index")).toBeVisible();await expect(page.locator("main details")).toHaveCount(0);await page.screenshot({path:"node_modules/.cache/coach-plans/settings-light-mobile.png",fullPage:true});
@@ -58,7 +59,8 @@ test("three-tab monochrome home, optional manual entry, real save/refresh, Agent
   expect((await db.query("select count(*)::int as n from personal_record_events where user_id=$1",[owner])).rows[0].n).toBe(2);
   await page.getByRole("navigation").getByRole("link",{name:"设置",exact:true}).click();
   await page.getByRole("link",{name:/数据管理/}).click();
-  const download=page.waitForEvent("download");await page.getByRole("button",{name:"导出全部数据 JSON",exact:true}).click();
+  await page.getByText("数据备份",{exact:true}).click();
+  const download=page.waitForEvent("download");await page.getByRole("button",{name:"下载 JSON 备份",exact:true}).click();
   const exported=JSON.parse(await readFile((await (await download).path())!,"utf8"));
   expect(exported.personalRecords).toHaveLength(1);expect(exported.personalRecords[0].entry.waistCm).toBe(null);expect(exported.personalRecords[0].undo).not.toBe(null);
   expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -94,7 +96,9 @@ test("phone, desktop and dark views stay monochrome; keyboard prompt and account
   expect(await page.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor)).toBe("rgb(33, 33, 33)");
   await page.screenshot({path:"node_modules/.cache/minimal/agent-dark-desktop.png",fullPage:true,animations:"disabled"});
   await page.setViewportSize({width:390,height:844});await page.goto("/settings");await expect(page.getByTestId("settings-index")).toBeVisible();await expect(page.locator("main details")).toHaveCount(0);await page.screenshot({path:"node_modules/.cache/minimal/settings-dark-mobile.png",fullPage:true});
-  await page.getByRole("link",{name:/账号与个人资料/}).click();await page.getByRole("button",{name:"退出登录",exact:true}).click();await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);await login(page,"offline-second@example.invalid");await page.goto("/agent");
+  await page.getByRole("link",{name:/账号与个人资料/}).click();
+  await signOutFromSettings(page);
+  await login(page,"offline-second@example.invalid");await page.goto("/agent");
   await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await send(page,"最近体重");await expect(page.getByRole("log")).not.toContainText("73 kg");expect(await entries(page)).toEqual([]);
   const forbidden=await page.request.post("/api/personal-records",{headers:{Origin:"https://untrusted.example","Content-Type":"application/json"},data:{}});expect(forbidden.status()).toBe(403);
   expect((await page.request.get("/api/personal-records",{headers:{"X-Workout-Owner":owner}})).status()).toBe(409);
@@ -147,4 +151,115 @@ test("failed legacy reads, failed new-history reads and offline queries never be
   await expect(page.getByTestId("coach-turn").last()).not.toContainText("已保存 0 次");
   await context.setOffline(false);
   expect((await page.request.get("/api/workout-sessions/history",{headers:{"X-Workout-Owner":"22222222-2222-4222-8222-222222222222"}})).status()).toBe(409);
+});
+
+test("a wrong 200 receipt or switched account retains the exact request until the original owner retries", async ({ page }) => {
+  await login(page);
+  await page.getByText("手动补充一条数据", { exact: true }).click();
+  await page.getByLabel("体重（kg）", { exact: true }).fill("73.6");
+  const sent: string[] = [];
+  let switched = false;
+  await page.route("**/api/personal-records", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent.push(route.request().postData()!);
+    if (switched) return route.fulfill({ status: 409, json: { error: "ACCOUNT_CHANGED" } });
+    const actual = await route.fetch();
+    expect(actual.status()).toBe(200);
+    return route.fulfill({ status: 200, json: { ...await actual.json(), recordId: randomUUID() } });
+  });
+  const status = page.getByTestId("personal-sync");
+  await page.getByRole("button", { name: "保存补录", exact: true }).click();
+  await expect(status).toContainText("同步结果尚未确认");
+  expect(await entries(page)).toHaveLength(1);
+  switched = true;
+  await status.getByRole("button", { name: "重试补录同步" }).click();
+  await expect(status).toContainText("请重新登录");
+  await expect(status.getByText("移除被拒绝的请求")).toHaveCount(0);
+  expect(new Set(sent).size).toBe(1);
+  const key = "liftcut-personal-v1:" + owner + ":" + JSON.parse(sent[0]).id;
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(sent[0]);
+  await page.unroute("**/api/personal-records");
+  await status.getByRole("button", { name: "重试补录同步" }).click();
+  await expect(status).toHaveCount(0);
+  await expect(page.getByTestId("personal-receipts")).toContainText("73.6");
+  expect(await entries(page)).toHaveLength(1);
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+});
+
+test("a rejected supplement can be reviewed after restart, cancelled and removed without losing the next one", async ({ page }) => {
+  await login(page);
+  const date = "2026-10-18";
+  const [id, tail] = [randomUUID(), randomUUID()].sort();
+  const pending = (id: string, weightKg: number, source: string) => ({
+    id, action: "create", source, text: source === "manual" ? "" : "记录体重 54.1 kg", anchorDate: date,
+    entry: { kind:"body", date, weightKg, waistCm:null },
+  });
+  const queue = [pending(id, 72.8, "conversation"), pending(tail, 72.9, "manual")];
+  await page.evaluate(({ owner, queue }) => {
+    for (const item of queue) localStorage.setItem("liftcut-personal-v1:" + owner + ":" + item.id, JSON.stringify(item));
+  }, { owner, queue });
+  const sent: string[] = [];
+  page.on("request", request => {
+    if (request.method()==="POST" && request.url().endsWith("/api/personal-records")) sent.push(request.postDataJSON().id);
+  });
+  const status = page.getByTestId("personal-sync");
+  await page.reload();
+  await expect(status).toContainText("未获通过");
+  await expect(status).toContainText("72.8");
+  await page.reload();
+  await expect(status).toContainText("72.8");
+  const discard = status.getByRole("button", { name: "移除被拒绝的请求" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await discard.click();
+  await expect(discard).toBeVisible();
+  expect(await entries(page)).toEqual([]);
+  expect(sent).toEqual([id]);
+  page.once("dialog", dialog => dialog.accept());
+  await discard.click();
+  await expect(status).toHaveCount(0);
+  expect(sent).toEqual([id, tail]);
+  expect((await entries(page)).map((row: { id: string }) => row.id)).toEqual([tail]);
+  await expect(page.getByTestId("personal-receipts")).toContainText("72.9");
+});
+
+test("an entry queued while history is loading is sent as soon as that read settles", async ({ page }) => {
+  await login(page);
+  // Leave the login redirect's document before installing the gate. Its late
+  // fetch can be cancelled by navigation and must not count as the held read.
+  await page.goto("about:blank");
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let reads = 0;
+  const writes: string[] = [];
+  await page.route("**/api/personal-records", async route => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      reads++;
+      await gate;
+    } else if (request.method() === "POST") {
+      writes.push(request.postData()!);
+    }
+    await route.continue();
+  });
+  const pending = () => page.evaluate(prefix => Object.keys(localStorage)
+    .filter(key => key.startsWith(prefix)).map(key => localStorage.getItem(key)), "liftcut-personal-v1:" + owner + ":");
+  let queued: (string | null)[];
+  try {
+    await page.goto("/");
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await page.getByText("手动补充一条数据", { exact: true }).click();
+    await page.getByLabel("体重（kg）", { exact: true }).fill("71.8");
+    await page.getByRole("button", { name: "保存补录", exact: true }).click();
+    await expect(page.getByTestId("personal-sync")).toContainText("1 条补录待同步");
+    queued = await pending();
+    expect(queued).toHaveLength(1);
+    expect(JSON.parse(queued[0]!)).toMatchObject({ entry: { kind: "body", weightKg: 71.8, waistCm: null } });
+    expect(writes).toEqual([]);
+    expect(await entries(page)).toEqual([]);
+  } finally { release(); }
+  await expect(page.getByTestId("personal-receipts")).toContainText("71.8");
+  await expect(page.getByTestId("personal-sync")).toHaveCount(0);
+  expect(writes).toEqual(queued);
+  expect(await pending()).toEqual([]);
+  expect(await entries(page)).toMatchObject([{ id: JSON.parse(queued[0]!).id, entry: { weightKg: 71.8, waistCm: null } }]);
 });

@@ -18,6 +18,21 @@ test("unsafe, partial, ambiguous, hypothetical and unreported measurements never
     "体重72公斤，明天跑步","体重72公斤 腰围未知","午餐 鸡肉饭 600","午餐 鸡肉饭 600 kcal unknown 5","午餐 鸡肉饭 -100 kcal","tomorrow weight 70 kg",
     "if weight 70 kg","2026-02-30 体重72公斤","早餐 2 eggs","午餐 鸡肉饭 蛋白质10000克","午餐吃了什么","lunch what did I eat"]) assert.equal(parsePersonalEntry(text,"2026-10-14"),null,text);
 });
+test("a meal label is not enough to report a skipped, planned or uncertain meal",()=>{
+  const day="2026-12-20";
+  for(const text of [
+    "午餐没吃","午餐还没吃鸡肉饭","晚餐准备吃鸡肉饭","早餐吃了吗","午餐想吃面条",
+    "晚餐不吃了","早餐 跳过","加餐推荐点啥","午餐要不要吃鱼","午餐鸡肉饭可以吗",
+    "午餐鸡肉饭没吃，吃了面","午餐 大概吃了牛肉面","早餐：没 喝 牛奶",
+    "lunch skipped","breakfast not eaten","snack I haven’t eaten yet","dinner I might have rice",
+    "dinner going to have rice","lunch should I eat rice","lunch no food","lunch I didn't have rice",
+    "2026-12-21 体重72公斤","2026-12-21 午餐 鸡肉饭"
+  ]) assert.equal(parsePersonalEntry(text,day),null,text);
+  for(const text of ["午餐 鸡肉饭","早餐 无糖茶 0 kcal","lunch rice without dressing","早餐 没有加糖的咖啡","晚餐 不辣的牛肉面"]){
+    assert.equal(parsePersonalEntry(text,day)?.kind,"food",text);
+  }
+  assert.equal(parsePersonalEntry("2026-12-19 午餐 鸡肉饭",day)?.date,"2026-12-19");
+});
 test("cross-domain queries need no workout, exclude voids, distinguish missing food from zero and never write",()=>{
   const snapshot={bodyMetricLogs:[],foodLogs:[],workoutLogs:[],trainingPlan:createEmptyTrainingPlan("test")},before=structuredClone(snapshot);
   assert.match(answerDataQuestion("最近体重",snapshot,[],null,false)!.lines.join(" "),/还没有身体记录/);

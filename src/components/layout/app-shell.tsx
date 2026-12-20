@@ -38,9 +38,11 @@ export function AppShell({ children }: { children: ReactNode; todayEnabled?: boo
   const currentProfile=profile?.id===user?.id?profile:null;
   const email = currentProfile?.email || user?.email || "";
   const displayName = authMode === "guest" ? (en ? "Guest" : "访客") : currentProfile?.displayName || email.split("@")[0] || "LiftCut";
+  const localTraining = authMode === "guest" && (pathname === "/workout" || pathname === "/plan");
+  const homeActive = localTraining || pathname === "/" || pathname.startsWith("/current-plan");
   const nav = [
-    { href: "/", label: en ? "Home" : "首页", icon: Home, active: pathname === "/" || pathname.startsWith("/current-plan") },
-    { href: "/agent", label: "Agent", icon: MessageCircle, active: pathname !== "/" && !pathname.startsWith("/settings") && !pathname.startsWith("/current-plan") },
+    { href: "/", label: en ? "Home" : "首页", icon: Home, active: homeActive },
+    { href: "/agent", label: "Agent", icon: MessageCircle, active: !homeActive && !pathname.startsWith("/settings") },
     { href: "/settings", label: en ? "Settings" : "设置", icon: Settings, active: pathname.startsWith("/settings") },
   ];
   if (publicPage) return <main className="mx-auto flex min-h-dvh w-full max-w-6xl items-center px-5 py-8">{children}</main>;
@@ -51,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode; todayEnabled?: boo
     <WorkoutSyncProvider owner={user?.id??null}>
     <CoachMemoryProvider owner={user?.id??null}>
     {loading && !(pathname==="/agent"&&user&&authMode==="authenticated")?<div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">{t("loading")}</div>:<div className="min-h-dvh bg-background">
-      <header className="mx-auto flex h-20 max-w-5xl items-center justify-between px-6 sm:px-10">
+      <header data-agent-page={pathname === "/agent" || pathname === "/coach"} className="mx-auto flex h-16 sm:h-20 max-w-5xl items-center justify-between px-6 sm:px-10">
         <Link href="/" className="text-lg font-semibold tracking-[-0.06em]" aria-label="LiftCut">liftcut<span className="text-muted-foreground">.</span></Link>
         <Link href="/settings" className="flex min-h-11 items-center gap-2.5 rounded-full text-sm text-muted-foreground transition-colors hover:text-foreground" aria-label={en ? "Account settings" : "账号设置"}>
           <span className="max-w-32 truncate">{displayName}</span>
@@ -62,7 +64,8 @@ export function AppShell({ children }: { children: ReactNode; todayEnabled?: boo
         <GuestUpgradeBanner />
         {authMode === "guest" && <p className="mb-5 text-center text-xs text-muted-foreground">{en ? "Guest · data stays on this device" : "访客模式 · 数据保存在本机"}<Link href="/login" className="ml-3 underline underline-offset-4">{en ? "Sign in" : "登录同步"}</Link></p>}
         {pathname.startsWith("/current-plan/") && <Link href="/current-plan" className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />{en ? "Current plan" : "返回当前计划"}</Link>}
-        {!primaryRoutes.includes(pathname) && !pathname.startsWith("/settings/") && !pathname.startsWith("/current-plan") && <Link href="/agent" className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />{en ? "Back to Agent" : "返回 Agent"}</Link>}
+        {localTraining && <Link href="/" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />{en ? "Home" : "返回首页"}</Link>}
+        {!primaryRoutes.includes(pathname) && !pathname.startsWith("/settings/") && !homeActive && <Link href="/agent" className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />{en ? "Back to Agent" : "返回 Agent"}</Link>}
         {children}
       </main>
       <nav aria-label={en ? "Main navigation" : "主导航"} className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">

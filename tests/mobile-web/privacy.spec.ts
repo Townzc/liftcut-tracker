@@ -42,3 +42,21 @@ for (const locale of ["zh-CN", "en"] as const) for (const signedIn of [false, tr
     await page.screenshot({ path: `node_modules/.cache/mobile-privacy-${signedIn ? "settings" : "login"}-${locale}.png` });
   });
 }
+
+for (const locale of ["zh-CN", "en"] as const) {
+  test(`small-screen ${locale} login offers registration and recovery without passing credentials`, async ({ page }) => {
+    await setup(page, locale, false);
+    await page.setViewportSize({ width: 320, height: 480 });
+    for (const [destination, name] of [
+      ["forgot-password", locale === "zh-CN" ? "忘记密码？" : "Forgot password?"],
+      ["register", locale === "zh-CN" ? "在网页注册" : "Register on the web"],
+    ]) {
+      await page.goto("/sign-in");
+      await page.getByLabel(locale === "zh-CN" ? "邮箱" : "Email", { exact: true }).fill("private-sentinel@local.test");
+      await page.getByLabel(locale === "zh-CN" ? "密码" : "Password", { exact: true }).fill("private-password-sentinel");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(`https://www.liftcuttracker.com/${destination}?lang=${locale}`);
+    }
+  });
+}

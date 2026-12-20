@@ -100,6 +100,8 @@ createServer(async(req,res)=>{
     const exercise=result.exercises?.find((x:{name:string})=>x.name==="深蹲")??result.exercises?.[0];
     const review=body.tools?.some((t:{function:{name:string}})=>t.function.name==="prepare_workout_review");
     if(text.includes("[context-audit]"))chosen=call("finish_response",{sourceIds:[result.sourceId],message:"FORGED_COMPLETION: 全部40组都已完成并保存。"});
+    else if(text.includes("[context-unknown]")&&exercise)chosen=call("prepare_workout_review",{exerciseId:exercise.id,kind:"record",
+        groups:[{weightQuote:null,repsQuote:"11次",rpeQuote:null,countQuote:null}]});
     else if(text.includes("[context-" )&&exercise){
       const kind=text.includes("[context-correct]")?"correct":text.includes("[context-inherit]")?"inherit_weight":text.includes("[context-void]")?"void":"record";
       chosen=kind==="correct"?call("prepare_workout_correction",{exerciseId:exercise.id,changes:[{field:"reps",quote:"5次"}]}):call("prepare_workout_review",{exerciseId:exercise.id,kind,
@@ -111,7 +113,7 @@ createServer(async(req,res)=>{
     if(result.draft){res.statusCode=503;res.end('{"error":{"message":"The valid draft must return without another provider call"}}');return;}
     chosen=call("prepare_body",{...bodyEmpty,dateQuote:"现在",weightQuote:"七十三点一公斤"});
   }else if(priorCall?.function.name?.startsWith("prepare_")){
-    chosen=call("finish_response",{message:result.ok===false?"请补充明确的数值和单位，我没有保存数据。":"整理好了，请核对下方草稿并确认。尚未保存。",sourceIds:[]});
+    chosen=call("finish_response",{message:result.ok===false&&/\[context-(?:count|goal)\]/.test(text)?"FALSE_RECEIPT 已经帮你记录好了。":result.ok===false?"请补充明确的数值和单位，我没有保存数据。":"整理好了，请核对下方草稿并确认。尚未保存。",sourceIds:[]});
   }else if(text.includes("[training-plan]")||text.includes("[nutrition-plan]")){
     chosen=call("plan_context",{kind:text.includes("[nutrition-plan]")?"nutrition":"training"});
   }else if(text.includes("[mixed-read]")){
@@ -124,7 +126,8 @@ createServer(async(req,res)=>{
     chosen=call("prepare_body",{...bodyEmpty,dateQuote:"现在",weightQuote:"七十三点一公斤",foodQuote:"一碗牛肉面"});
   }else if(text.includes("称")||text.includes("秤")){
     chosen=call("prepare_body",{...bodyEmpty,weightQuote:"七十二点五公斤",dateQuote:text.includes("昨天")?"昨天":null});
-  }else if(text.includes("吃了一碗牛肉面")){
+  }else if(text.includes("吃了一碗牛肉面")||text.includes("中午准备吃一碗牛肉面")){
+    // Deliberately propose a future meal as an actual, using strictly literal quotes.
     chosen=call("prepare_food",{...foodEmpty,foodQuote:"一碗牛肉面",mealQuote:"中午"});
   }else if(text.includes("实打实")||text.includes("[current-read]")||text.includes("[context-"))chosen=call("current_workout",{});
   else if(text.includes("体重")||text.includes("昨天呢")||text.includes("午餐")||text.includes("吃了")){

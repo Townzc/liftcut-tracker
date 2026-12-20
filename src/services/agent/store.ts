@@ -5,6 +5,8 @@ import { z } from "zod";
 import { P1_VERSION, createRunSchema, proposalRequestSchema, userEventSchema, executeSchema, contextSchema, planSchema, nutritionPlanSchema, isNutritionPlan,
   validatePlanConstraints, type Binding, type Context, type Outcome, type AnyPlan, type PlanKind, type Receipt, type RunView } from "@liftcut/core/agent-contracts";
 import { readPlanRows, type PlanSnapshot } from "./plan-state";
+import { manualTrainingSchema } from "@/lib/manual-training";
+import { persistTrainingPlan, prescriptionDraft } from "./persist-training";
 import { persistNutritionPlan } from "./persist-nutrition";
 import { beginOwnerTransaction } from "@/services/owner-transaction";
 import {readPlanningMemory} from "@/services/ai/fitness-facts";
@@ -46,7 +48,7 @@ export class AgentStore {
 
   private async run(db: PoolClient, userId: string, id: string) {
     z.uuid().parse(id);
-    return (await db.query<Row>("select * from agent_private.runs where id=$1 and user_id=$2 for update", [id, userId])).rows[0];
+    return (await db.query<Row>("select * from agent_private.runs where id=$1 and user_id=$2 and not (context ? 'manualTraining') for update", [id, userId])).rows[0];
   }
   private async event(db: PoolClient, run: Row, type: string, actor: string, data: unknown = {}) {
     await db.query("insert into agent_private.events(user_id,run_id,type,actor,data) values($1,$2,$3,$4,$5)",
@@ -107,6 +109,65 @@ export class AgentStore {
     });
   }
 
+  /**
+   * The user has already reviewed and confirmed these exact editor fields.
+   * Bind that decision, the version switch and the receipt in one transaction.
+   * These completed editor commands never enter the model's draft/review APIs.
+   */
+  async commitManual(userId: string, input: unknown): Promise<Outcome<Receipt & { requestKey: string }>> {
+    const req = manualTrainingSchema.parse(input);
+    const hash = contentHash(req);
+    return this.tx(userId, async db => {
+      const previous = (await db.query(`select r.request_hash, c.receipt from agent_private.runs r
+        left join agent_private.receipts c on c.run_id=r.id and c.user_id=r.user_id
+        where r.user_id=$1 and r.request_key=$2`, [userId, req.requestKey])).rows[0];
+      if (previous) {
+        if (previous.request_hash !== hash || previous.receipt?.requestKey !== req.requestKey) return fail("KEY_CONFLICT");
+        return { ok: true, value: previous.receipt };
+      }
+      const profileHash = await this.profile(db, userId);
+      if (!profileHash) return fail("PROFILE_REQUIRED");
+      const active = (await db.query(`select id, updated_at=$2::timestamptz as matches
+        from public.training_plans where user_id=$1 and is_active for update`,
+        [userId, req.expected?.updatedAt ?? null])).rows[0];
+      if (req.expected ? active?.id !== req.expected.id || !active.matches : active) return fail("CONTEXT_STALE");
+      if (req.action === "activate") {
+        const target = await db.query(`select id from public.training_plans
+          where user_id=$1 and id=$2 and updated_at=$3::timestamptz and not is_active for update`,
+          [userId, req.target.id, req.target.updatedAt]);
+        if (!target.rowCount) return fail("CONTEXT_STALE");
+      }
+
+      const approvalId = randomUUID();
+      const run = (await db.query<Row>(`insert into agent_private.runs
+        (user_id,request_key,request_hash,context,profile_hash,version,kind,status,approval_id,attempts)
+        values($1,$2,$3,$4,$5,$6,'training','approved',$7,1) returning *`,
+        [userId, req.requestKey, hash, JSON.stringify({ manualTraining: true, action: req.action }),
+          profileHash, P1_VERSION, approvalId])).rows[0];
+      const proposalId = randomUUID();
+      await db.query(`insert into agent_private.proposals(id,user_id,run_id,version,context_revision,content_hash,plan)
+        values($1,$2,$3,1,0,$4,$5)`, [proposalId, userId, run.id, hash, JSON.stringify(req)]);
+      await db.query("update agent_private.runs set current_proposal=$1 where id=$2", [proposalId, run.id]);
+      const binding = { proposalId, contentHash: hash, approvalId, contextRevision: 0 };
+      await this.event(db, run, "manual_plan_confirmed", "user", { ...binding, action: req.action, expected: req.expected });
+      const planId = req.action === "save" ? `manual-${randomUUID()}` : req.target.id;
+      if (req.action === "save") {
+        await persistTrainingPlan(db, userId, planId, req.plan);
+      } else {
+        await db.query("update public.training_plans set is_active=false,updated_at=now() where user_id=$1 and is_active", [userId]);
+        const changed = await db.query("update public.training_plans set is_active=true,updated_at=now() where user_id=$1 and id=$2", [userId, planId]);
+        if (changed.rowCount !== 1) throw new Error("ACTIVATION_FAILED");
+      }
+      const receipt = { id: randomUUID(), runId: run.id, ...binding, planId, kind: "training" as const,
+        requestKey: req.requestKey, committedAt: new Date().toISOString() };
+      await db.query("insert into agent_private.receipts(id,user_id,run_id,proposal_id,receipt) values($1,$2,$3,$4,$5)",
+        [receipt.id, userId, run.id, proposalId, JSON.stringify(receipt)]);
+      await db.query("update agent_private.runs set status='applied',revision=revision+1 where id=$1", [run.id]);
+      await this.event(db, run, "plan_committed", "database", receipt);
+      return { ok: true, value: receipt };
+    });
+  }
+
   async planContext(userId: string, kind: PlanKind, draftId?: string, timezone="UTC"): Promise<PlanSnapshot> {
     const anchor=localDateAt(new Date(),timezone);
     return this.tx(userId, async db => {
@@ -159,7 +220,7 @@ export class AgentStore {
       const p = (await db.query(`insert into agent_private.proposals(user_id,run_id,version,context_revision,content_hash,plan)
         values($1,$2,1,0,$3,$4) returning id`, [userId,run.id,hash,JSON.stringify(plan)])).rows[0];
       await db.query("update agent_private.runs set current_proposal=$2,status='awaiting_approval',revision=1 where id=$1", [run.id,p.id]);
-      await this.event(db, run, "proposal_published", "coach_model", {proposalId:p.id,contentHash:hash});
+      await this.event(db, run, "proposal_published", note?.type === "edited_plan_preview" ? "user_request" : "coach_model", {proposalId:p.id,contentHash:hash});
       if (note) await this.event(db, run, note.type, "system", note.data);
       return {ok:true,value:await this.view(db,run)};
     });
@@ -169,7 +230,7 @@ export class AgentStore {
   async byRequestKey(userId: string, requestKey: string): Promise<RunView | null> {
     z.uuid().parse(requestKey);
     return this.tx(userId, async db => {
-      const run = (await db.query<Row>("select * from agent_private.runs where user_id=$1 and request_key=$2", [userId, requestKey])).rows[0];
+      const run = (await db.query<Row>("select * from agent_private.runs where user_id=$1 and request_key=$2 and not (context ? 'manualTraining')", [userId, requestKey])).rows[0];
       return run ? this.view(db, run) : null;
     });
   }
@@ -293,32 +354,7 @@ export class AgentStore {
         if (isNutritionPlan(p.plan)) {
           await persistNutritionPlan(db, userId, planId, p.plan);
         } else {
-        await db.query("update public.training_plans set is_active=false,updated_at=now() where user_id=$1 and is_active", [userId]);
-        await db.query(`insert into public.training_plans(id,user_id,name,notes,is_active) values($1,$2,$3,$4,true)`,
-          [planId, userId, p.plan.plan_name, [p.plan.summary, p.plan.reasoning_summary,
-            `Goal: ${p.plan.goal_type}`, ...p.plan.warnings.map(w => `Note: ${w}`)].filter(Boolean).join("\n\n")]);
-        const weeks: { id: string; training_plan_id: string; week_number: number }[] = [];
-        const days: { id: string; week_id: string; day_number: number; title: string; notes: string }[] = [];
-        const exercises: { id: string; day_id: string; name: string; sets: number; rep_range: string; target_rpe: number; notes: string; alternative_exercises: string[] }[] = [];
-        for (const week of p.plan.weeks) {
-          const weekId = `${planId}-w${week.week_number}`;
-          weeks.push({ id: weekId, training_plan_id: planId, week_number: week.week_number });
-          for (const day of week.days) {
-            const dayId = `${weekId}-d${day.day_number}`;
-            days.push({ id: dayId, week_id: weekId, day_number: day.day_number, title: day.title,
-              notes: [week.focus, day.notes, `Estimated duration: ${day.estimated_duration_minutes} min`].filter(Boolean).join("\n") });
-            for (const [i, ex] of day.exercises.entries()) exercises.push({ id: `${dayId}-e${i+1}`, day_id: dayId, name: ex.name,
-              sets: ex.sets, rep_range: ex.rep_range, target_rpe: ex.target_rpe,
-              notes: [ex.notes, `Rest: ${ex.rest_seconds}s`].filter(Boolean).join("\n"), alternative_exercises: ex.alternative_exercises });
-          }
-        }
-        // Three bounded batch inserts, not one network round trip per exercise.
-        await db.query(`insert into public.training_plan_weeks(id,training_plan_id,week_number) select * from jsonb_to_recordset($1::jsonb)
-          as x(id text,training_plan_id text,week_number integer)`, [JSON.stringify(weeks)]);
-        await db.query(`insert into public.training_plan_days(id,week_id,day_number,title,notes) select * from jsonb_to_recordset($1::jsonb)
-          as x(id text,week_id text,day_number integer,title text,notes text)`, [JSON.stringify(days)]);
-        await db.query(`insert into public.training_plan_exercises(id,day_id,name,sets,rep_range,target_rpe,notes,alternative_exercises) select * from jsonb_to_recordset($1::jsonb)
-          as x(id text,day_id text,name text,sets integer,rep_range text,target_rpe numeric,notes text,alternative_exercises text[])`, [JSON.stringify(exercises)]);
+          await persistTrainingPlan(db, userId, planId, prescriptionDraft(p.plan));
         }
         const timestamp = (await db.query("select clock_timestamp() as at")).rows[0].at.toISOString();
         const result: Receipt = { id: randomUUID(), runId: id, proposalId: p.id, contentHash: p.content_hash,

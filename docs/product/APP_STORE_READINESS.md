@@ -3,8 +3,8 @@
 Initial build audit: 2026-10-26 against `ad8fdbc` and the existing simulator build.
 Account-release status updated 2026-10-27 for `ab7fb3c`; the verified web/API
 rollout is recorded separately below. FIG planning stays in its own repository.
-No Apple enrollment, new paid service, signed-device acceptance or M4 training
-is claimed. The simple UI and existing write protocol are unchanged.
+Web and Expo configuration rechecked on 2026-12-20. No Apple enrollment, new
+paid service, signed-device acceptance or M4 training is claimed.
 
 ## Build and configuration checks
 
@@ -28,7 +28,13 @@ Exit 1 means configuration inputs are missing/invalid; exit 2 means configuratio
 is valid but the release gates below remain open. This command never grants
 permission to submit. The public key check validates format/role, not authenticity.
 Verify current project/environment values independently before a real build.
-Only EAS **preview** variables have been read back so far; production is unverified.
+On 2026-12-20 the offline check passed with the three local public values.
+EAS preview matched all three. After confirming both production scopes were
+empty and receiving maintainer approval, the project production environment
+received only the reviewed API origin, Supabase URL and public anonymous key.
+Readback from preview and production matched all three values and passed the
+profile check. No private keys, account variables or native feature gates
+changed. Repeat readback before signing. No EAS build was started.
 Changing a reviewed endpoint/project requires explicit re-review of the checker.
 Skipped signing, custom workflows/prebuild commands/archive paths and a changed
 email callback scheme also require review; valid Release flags alone are insufficient.
@@ -37,7 +43,7 @@ email callback scheme also require review; valid Release flags alone are insuffi
 
 | Gate | Actual state and next bounded change | Evidence required |
 | --- | --- | --- |
-| Native account lifecycle | Password login remains available. Registration and email callback code are prepared behind default-off `EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP`; [handoff plan](MOBILE_EMAIL_AUTH.md) records the stages. | Local captured mail/controller tests are not signed-device acceptance. Verify real SMTP, native secure RNG/SHA-256, cold/warm/repeated links, cancellation and existing-account protection before enabling; recovery remains separate |
+| Native account lifecycle | Sign in with a password. The app opens web recovery and, when native registration is off, web registration. See the [handoff plan](MOBILE_EMAIL_AUTH.md). | Keep native registration off pending signed-device checks of email links, secure randomness, PKCE, cold/warm starts, replay, cancellation and existing-account protection. |
 | Account deletion | Production web/API enabled after reviewed migrations, real synthetic hosted acceptance and cleanup; see [release evidence](ACCOUNT_RELEASE.md#production-rollout-evidence--2026-10-27). New mobile deletion independently requires default-off `EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION=true`; prior confirmed intents/receipts retain recovery. | Hosted HTTP/Auth/Storage and earlier local browser checks are separate from native acceptance. Keep the mobile gate off until signed-device deletion, storage, cold restart and recovery pass. Never delete real users for release tests |
 | Support | Bilingual `/support` with explicit language and mobile login/settings links are implemented. Maintainer confirmed `townzc1@gmail.com` for public contact. | Local browser/Expo web checks passed; both production page languages returned 200 with the expected contact on 2026-10-27. Signed-device link opening remains unrun |
 | Privacy | Public bilingual `/privacy`, web auth/settings entries and mobile sign-in/settings links are implemented; links preserve the selected language and send no account data. Reviewed API binding does not establish processor/retention terms; see [disclosure preparation](PRIVACY_DISCLOSURE.md). | Four synthetic Expo web link checks (Chinese/English × sign-in/settings) passed; signed-device opening and final provider disclosures remain unverified. A policy page alone does not complete AI-recipient or deletion requirements |
@@ -49,10 +55,14 @@ email callback scheme also require review; valid Release flags alone are insuffi
 | Store distribution | Apple membership and App Store Connect record are absent. No signing or submission attempted. | Maintainer enrollment when ready; registered App ID, valid profile/certificate, reviewed quota/environment |
 | Mainland availability | Existing website filing is not proof of APP filing or AI application paperwork. | Verify relevant APP/AI requirements and filed identity before selecting mainland availability |
 
-Email/password login does not itself require Sign in with Apple. Opening an
-external registration webpage does not remove Apple's account-deletion
-requirement. A support email or a sign-out button is not account deletion.
-Do not put real review credentials or user data in this file or a public PR.
+Email/password login does not itself require Sign in with Apple. Keep the
+external signup link limited to pre-release use. [Apple's account deletion
+FAQ](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+explicitly flags sending users to the default browser to register. Before
+submission, verify native signup and in-app deletion in the actual signed
+candidate with both gates enabled. Reviewers need a working demo account or
+full demo under the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).
+Keep real credentials and user data out of this file and public PRs.
 
 ### Current free preparation and remaining activation gates
 
@@ -69,12 +79,16 @@ Do not put real review credentials or user data in this file or a public PR.
   [account release evidence and native gates](ACCOUNT_RELEASE.md); no real-user
   deletion or hosted browser/native interaction was part of that runner.
 - Native registration/callback code is behind an off-by-default build flag. Slow
-  local storage now preserves the original cold-start URL. Real SMTP, native
-  secure crypto and signed iPhone warm/cold/replayed links still gate activation.
-- Maintainer decision on 2026-10-28: prepare SMTP only this round; do not create
-  an account, including a free Resend account. Resend Free remains a prepared
-  option. No production SMTP configuration or public delivery test will run in
-  this round; captured local mail remains separate evidence.
+  local storage now preserves the original cold-start URL. Verify the callback
+  and secure crypto on a signed device before enabling.
+- The 2026-12-20 maintainer authorization superseded the October SMTP hold.
+  Production Supabase now uses a restricted Resend sender under the dedicated
+  authentication subdomain. A separate Gmail test alias received the signup
+  confirmation. The default recovery message triggered a warning. We stopped,
+  added a monitoring DMARC policy for that subdomain and updated both templates
+  without changing the verification link. The new recovery message reached the
+  inbox and the link, password update and fresh login succeeded. This sample
+  cannot establish delivery rates or native callback behavior.
 - AI recipient readback, client/enforcement deployment and six bounded production
   refusal probes are recorded in [the rollout evidence](AI_RECIPIENT_CONSENT.md).
   Verify processor terms, allowed data scope, logging and backup retention before
@@ -86,10 +100,9 @@ Do not put real review credentials or user data in this file or a public PR.
 
 Apple enrollment is not needed to finish these code, local-test and disclosure
 tasks. Request it when the free checks and reviewed build configuration are ready
-for a signed iPhone build. SMTP activation is deferred by the explicit maintainer
-decision above. A later round requires sender-account authorization, domain
-verification and separate production credential approval before public delivery
-acceptance. Do not request passwords or API keys in a public chat.
+for a signed iPhone build. See [email delivery](ACCOUNT_RELEASE.md#email-delivery)
+for the hosted checks and remaining mailbox coverage. Keep credentials out of
+public chat, issues and source control.
 
 ## Data inventory draft
 

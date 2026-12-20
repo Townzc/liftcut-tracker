@@ -1,10 +1,11 @@
+import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
 import {fixtureRecipient} from "./recipient-fixture";
 const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="11111111-1111-4111-8111-111111111111";
 async function login(page:Page,email="p1-fixture@example.invalid"){
-  await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
+  await fillFixtureLogin(page, email);
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.goto("/agent");
   await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();
 }
@@ -36,6 +37,25 @@ test("model consent, oral body draft, no write until confirmation, signed replay
   expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
+test("skipped meals and questions stay out of drafts, including a wrong model proposal for a future meal",async({page})=>{
+  await login(page);
+  for(const text of ["午餐没吃","早餐吃了吗","晚餐准备吃鸡肉饭"]){
+    await send(page,text);
+    await expect(page.getByTestId("personal-draft")).toHaveCount(0);
+    if(text==="午餐没吃")await expect(page.getByTestId("coach-turn").last()).toContainText("没有保存饮食记录");
+    await expect(page.getByRole("button",{name:"确认补录",exact:true})).toHaveCount(0);
+  }
+  await enable(page);
+  await send(page,"中午准备吃一碗牛肉面");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("没有保存");
+  await expect(page.getByTestId("personal-draft")).toHaveCount(0);
+  expect(await entries(page)).toEqual([]);
+  await send(page,"中午吃了一碗牛肉面，热量没查到，帮我记一下");
+  await expect(page.getByTestId("personal-draft")).toContainText("一碗牛肉面");
+  await expect(page.getByTestId("personal-draft")).toContainText("— kcal");
+  expect(await entries(page)).toEqual([]);
+});
+
 test("natural food draft keeps nulls; tampering, cross-user reuse, response loss and offline confirmation",async({page,context})=>{
   await login(page);await enable(page);await send(page,"中午吃了一碗牛肉面，热量没查到，帮我记一下");
   await expect(page.getByTestId("personal-draft")).toContainText("— kcal");
@@ -49,8 +69,8 @@ test("natural food draft keeps nulls; tampering, cross-user reuse, response loss
   // Reproduce a slow sign-out: navigation must not cancel its HTTP request and
   // then mistake the still-authenticated redirect for a missing login form.
   await page.route("**/auth/v1/logout*",async route=>{await new Promise(r=>setTimeout(r,350));await route.continue();});
-  await page.goto("/settings/account");await page.getByRole("button",{name:"退出登录",exact:true}).click();
-  await expect.poll(async()=>(await page.request.get("/api/workout-sessions")).status()).toBe(401);
+  await page.goto("/settings/account");
+  await signOutFromSettings(page);
   await login(page,"offline-second@example.invalid");
   await expect(page.getByRole("button",{name:"同意并开启"})).toBeVisible();expect(await entries(page)).toEqual([]);
   expect((await page.request.post("/api/personal-records",{headers:{Origin:"http://localhost:3103"},data:{...command,id:randomUUID()}})).status()).toBe(409);

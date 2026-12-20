@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { LoaderCircle } from "lucide-react";
 
@@ -16,23 +15,29 @@ import { userSettingsSchema } from "@liftcut/core/schemas";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import type { UserSettings } from "@liftcut/core/types";
 
+const profileFields = [
+  { key: "age", max: 120 },
+  { key: "height", max: 260 },
+  { key: "currentWeight", max: 300 },
+  { key: "targetWeight", max: 300 },
+  { key: "weeklyTrainingDays", max: 7 },
+] as const;
+type NumericField = (typeof profileFields)[number]["key"];
+type Edits = Partial<Record<NumericField, number | null> & Pick<UserSettings, "gender">>;
+
 export function OnboardingPage() {
   const t = useTranslations("onboarding");
   const tCommon = useTranslations("common");
-  const router = useRouter();
 
   const settings = useTrackerStore((state) => state.settings);
   const trackerLoading = useTrackerStore((state) => state.loading);
   const ensureUserId = useTrackerStore((state) => state.ensureUserId);
   const updateSettings = useTrackerStore((state) => state.updateSettings);
 
-  const [draft, setDraft] = useState<UserSettings>(settings);
+  const [edits, setEdits] = useState<Edits>({});
+  const draft = { ...settings, ...edits };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setDraft(settings);
-  }, [settings]);
 
   const genderOptions = useMemo<Array<{ value: UserSettings["gender"]; label: string }>>(
     () => [
@@ -44,8 +49,9 @@ export function OnboardingPage() {
     [t],
   );
 
-  const updateField = <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
-    setDraft((prev) => ({ ...prev, [key]: value }));
+  const updateField = <K extends keyof Edits>(key: K, value: Edits[K]) => {
+    setEdits((prev) => ({ ...prev, [key]: value }));
+    setError(null);
   };
 
   const handleSubmit = async () => {
@@ -53,20 +59,28 @@ export function OnboardingPage() {
     setError(null);
 
     try {
-      const parsed = userSettingsSchema.parse(draft);
-      if (!isBasicProfileComplete(parsed)) {
-        throw new Error(t("requiredHint"));
+      const invalid = profileFields.find(({ key, max }) => {
+        const value = draft[key];
+        return value == null || !Number.isFinite(value) || value <= 0 || value > max;
+      });
+      if (invalid) {
+        setError(t("invalidField", { field: t(invalid.key), max: invalid.max }));
+        return;
+      }
+      const parsed = userSettingsSchema.safeParse(draft);
+      if (!parsed.success || !isBasicProfileComplete(parsed.data)) {
+        setError(t("saveFailed"));
+        return;
       }
 
       const resolvedUserId = await ensureUserId();
       await updateSettings({
-        ...parsed,
+        ...parsed.data,
         userId: resolvedUserId,
         updatedAt: new Date().toISOString(),
       });
 
-      router.replace("/");
-      router.refresh();
+      window.location.replace("/");
     } catch (submitError) {
       console.error(submitError);
       setError(
@@ -90,17 +104,16 @@ export function OnboardingPage() {
           <CardDescription>{t("description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-400">{t("requiredHint")}</p>
-
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label>{t("gender")}</Label>
+              <Label htmlFor="initial-gender">{t("gender")}</Label>
               <Select
+                items={genderOptions}
                 value={draft.gender}
                 onValueChange={(value) => updateField("gender", value as UserSettings["gender"])}
                 disabled={isBusy}
               >
-                <SelectTrigger>
+                <SelectTrigger id="initial-gender" className="w-full" aria-label={t("gender")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -112,38 +125,21 @@ export function OnboardingPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <Label>{t("age")}</Label>
-              <NumericInput
-                value={draft.age}
-                allowDecimal={false}
-                onValueChange={(value) => updateField("age", value)}
-                min={0}
-                max={120}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>{t("height")}</Label>
-              <NumericInput value={draft.height} onValueChange={(value) => updateField("height", value)} min={0} max={260} />
-            </div>
-            <div className="space-y-1">
-              <Label>{t("currentWeight")}</Label>
-              <NumericInput value={draft.currentWeight} onValueChange={(value) => updateField("currentWeight", value)} min={0} max={300} />
-            </div>
-            <div className="space-y-1">
-              <Label>{t("targetWeight")}</Label>
-              <NumericInput value={draft.targetWeight} onValueChange={(value) => updateField("targetWeight", value)} min={0} max={300} />
-            </div>
-            <div className="space-y-1">
-              <Label>{t("weeklyTrainingDays")}</Label>
-              <NumericInput
-                value={draft.weeklyTrainingDays}
-                allowDecimal={false}
-                onValueChange={(value) => updateField("weeklyTrainingDays", value)}
-                min={0}
-                max={7}
-              />
-            </div>
+            {profileFields.map(({ key, max }) => (
+              <div className="space-y-1" key={key}>
+                <Label htmlFor={`initial-${key}`}>{t(key)}</Label>
+                <NumericInput
+                  id={`initial-${key}`}
+                  nullable
+                  value={draft[key] || null}
+                  allowDecimal={key !== "weeklyTrainingDays" && key !== "age"}
+                  onValueChange={(value) => updateField(key, value)}
+                  min={0}
+                  max={max}
+                  disabled={isBusy}
+                />
+              </div>
+            ))}
           </div>
 
           <Button className="w-full" onClick={handleSubmit} disabled={isBusy}>
@@ -151,7 +147,7 @@ export function OnboardingPage() {
             {loading ? t("saving") : t("saveAndEnter")}
           </Button>
 
-          {error ? <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{error}</p> : null}
         </CardContent>
       </Card>
     </div>
