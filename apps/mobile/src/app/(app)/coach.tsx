@@ -8,6 +8,7 @@ import { getCalendars } from "expo-localization";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { DraftLines } from "@/components/sentence-entry";
+import { PersonalConflictCard } from "@/components/personal-conflict";
 import { CoachHistory } from "@/components/coach-history";
 import { useCoachHistory } from "@/lib/coach-history-context";
 import type { CoachTurn as Turn } from "@liftcut/core/coach-history";
@@ -25,6 +26,9 @@ import { ownerRuntime } from "@/lib/owner-runtime";
 import { useRecipientConsent } from "@/lib/use-recipient-consent";
 import { recipientError } from "@/lib/recipient-consent";
 
+const noPersonal = () => null;
+const noSubscribe = () => () => {};
+
 /** The web coach on the phone: same endpoint and consent; a draft is saved only after confirmation, through the same queues as the web. */
 export default function Coach() {
   const { session } = useSession();
@@ -32,6 +36,7 @@ export default function Coach() {
 }
 function AccountCoach() {
   const { session: auth } = useSession(), { t, locale } = useI18n(), c = useColors(), { outbox, state, personal } = useWorkout();
+  const records = useSyncExternalStore(personal?.subscribe ?? noSubscribe, personal?.snapshot ?? noPersonal, noPersonal);
   const policy = useRecipientConsent(auth?.user.id);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState(false);
   const history = useCoachHistory();
@@ -74,7 +79,7 @@ function AccountCoach() {
     flight.current = true;
     setBusy(true); setNotice(false);
     try {
-      if (p.kind === "personal") { if (!personal) return; await personal.submit(p.command); update(turn.id, { reply: "personalQueued" }); void personal.drain(); return; }
+      if (p.kind === "personal") { if (!personal || records?.conflict) return; await personal.submit(p.command); update(turn.id, { reply: "personalQueued" }); void personal.drain(); return; }
       if (!outbox) return;
       const current = await outbox.load(), confirmed = current.confirmed?.session;
       if (current.items.length || current.owner !== auth?.user.id) throw new Error("LOCAL_CONFLICT");
@@ -101,24 +106,29 @@ function AccountCoach() {
       {turns.map(turn => { const p = turn.proposal, draft = p?.kind === "workout" ? p.draft : null, entry = p?.kind === "personal" && p.command.action === "create" ? p.command.entry : null;
         const open = turn.id === draftId && (turn.reply === "draft" || turn.reply === "personal");
         const review = p?.kind === "workoutReview" ? p : null;
-        const saved = review ? reviewWriteState(review, state) : !p ? "unknown" : null;
+        const saved = p?.kind === "personal" ? records?.writes.get(p.command.id) ?? "unknown"
+          : p?.kind === "workout" || p?.kind === "workoutReview" ? reviewWriteState(p, state) : "unknown";
+        const receipt = saved === "saved" ? "coachSaved" : saved === "failed" ? "localConflict"
+          : saved === "discarded" ? "personalDiscarded" : saved === "rejected" ? "personalPaused"
+          : saved === "pending" ? "coachQueued" : turn.reply === "personalQueued" ? "personalUnknown" : "coachReceiptUnknown";
         return <View key={turn.id} testID="coach-turn" aria-busy={!!turn.pending} style={styles.gap}>
         <Text style={[text_, styles.user, { backgroundColor: c.card }]}>{turn.text}</Text>
         <Text style={text_}>{turn.interrupted ? t("coachFailed", { code: turn.error ?? "UNKNOWN" }) : turn.pending ? turn.live || t("coachReplying") : turn.lines?.join("\n")}</Text>
         {turn.sources?.map(s => <Text key={s.id} style={muted}>{t("coachSource", { topic: sourceTopic(s.topic, locale), from: s.from, to: s.to, count: s.rows.length })}</Text>)}
         {p?.kind === "plan" && <Text style={muted}>{t("coachWebOnly")}</Text>}
-        {(turn.reply === "queued" || turn.reply === "personalQueued") && <Text accessibilityRole="alert" style={text_}>{t(saved === "saved" ? "coachSaved" : saved === "failed" ? "localConflict" : saved === "unknown" ? "coachReceiptUnknown" : "coachQueued")}</Text>}
+        {(turn.reply === "queued" || turn.reply === "personalQueued") && <Text accessibilityRole="alert" style={text_}>{t(receipt)}</Text>}
         {((draft || entry || review) || (!p && ["draft", "personal", "closed"].includes(turn.reply))) && !open && turn.reply !== "queued" && turn.reply !== "personalQueued" && <Text style={muted}>{t(turn.reason === "STALE" ? "coachStale" : "coachClosed")}</Text>}
         {review && open && <CoachReview proposal={review} disabled={busy || !!state?.items.length} confirm={() => void confirm(turn)} />}
         {entry && open && <Card><Text style={[text_, styles.bold]}>{t("coachRecordDraft")} · {entry.date}</Text>
           {entryLines(entry, locale === "en").map((line, i) => <Text key={i} style={text_}>{line}</Text>)}
-          <Button label={t("coachConfirmRecord")} disabled={busy} onPress={() => void confirm(turn)} />
+          <Button label={t("coachConfirmRecord")} disabled={busy || !!records?.conflict} onPress={() => void confirm(turn)} />
           <Text style={muted}>{t("coachRecordUnknown")}</Text></Card>}
         {draft && open && session && <Card><Text style={[text_, styles.bold]}>{t("coachDraft")}{draft.kind !== "end" ? ` · ${exerciseLabel(session.prescription.exercises.find(e => e.id === draft.exerciseId)?.name ?? "", locale)}` : ""}</Text>
             <DraftLines draft={draft} session={session} />
             <Button label={t("coachConfirm")} disabled={busy} onPress={() => void confirm(turn)} />
             <Text style={muted}>{t("sentenceUnknown")}</Text></Card>}
       </View>; })}
+      {personal && records?.conflict && <PersonalConflictCard key={records.conflict.id} queue={personal} item={records.conflict} disabled={busy} />}
       {notice && <Text accessibilityRole="alert" style={text_}>{t("localConflict")}</Text>}
     </ScrollView>
     <View style={[styles.composer, { borderColor: c.border }]}>
