@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { AccountDeletion, type FreshDeletionAuth } from "@liftcut/core/account-deletion-client";
+import { AccountDeletion, type DeletionRecord, type FreshDeletionAuth } from "@liftcut/core/account-deletion-client";
 import { getSupabaseBrowserClient } from "./supabase/client";
 import { getSupabaseEnv } from "./supabase/env";
 import { ownerLifecycle, OWNER_LIFECYCLE_EVENT } from "./owner-lifecycle";
@@ -8,6 +8,29 @@ import { removeDeletedOutbox } from "@/services/today/outbox-storage";
 export async function deletionAvailable() {
   const response = await fetch("/api/account/deletion", { cache: "no-store" });
   return response.ok && (await response.json()).available === true;
+}
+// A controller is a snapshot of this tab's recovery state. After another
+// tab changes it, discard the form (including any password/confirmation)
+// without repeating a request or declaring success from a local marker.
+export function subscribeDeletionChanges(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener("pageshow", listener);
+  window.addEventListener("focus", listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener("pageshow", listener);
+    window.removeEventListener("focus", listener);
+  };
+}
+export function deletionChanged(owner: string, record?: DeletionRecord): boolean {
+  try {
+    const stored = localStorage.getItem(`liftcut-deletion-v1:${owner}`);
+    if (!record) return stored !== null || ownerLifecycle.status(owner) === "deleted";
+    if (stored === null) return true;
+    const current = JSON.parse(stored);
+    return current?.owner !== owner || current.requestId !== record.requestId
+      || current.receipt !== record.receipt || current.stage !== record.stage;
+  } catch { return true; }
 }
 async function request(method: "POST" | "DELETE", owner: string, body: unknown, token?: string) {
   const { data, error } = await getSupabaseBrowserClient().auth.getSession();
