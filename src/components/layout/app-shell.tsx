@@ -53,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode; todayEnabled?: boo
     <WorkoutSyncProvider owner={user?.id??null}>
     <CoachMemoryProvider owner={user?.id??null}>
     {loading && !(pathname==="/agent"&&user&&authMode==="authenticated")?<div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">{t("loading")}</div>:<div className="min-h-dvh bg-background">
-      <header className="mx-auto flex h-16 sm:h-20 max-w-5xl items-center justify-between px-6 sm:px-10">
+      <header data-agent-page={pathname === "/agent" || pathname === "/coach"} className="mx-auto flex h-16 sm:h-20 max-w-5xl items-center justify-between px-6 sm:px-10">
         <Link href="/" className="text-lg font-semibold tracking-[-0.06em]" aria-label="LiftCut">liftcut<span className="text-muted-foreground">.</span></Link>
         <Link href="/settings" className="flex min-h-11 items-center gap-2.5 rounded-full text-sm text-muted-foreground transition-colors hover:text-foreground" aria-label={en ? "Account settings" : "账号设置"}>
           <span className="max-w-32 truncate">{displayName}</span>
