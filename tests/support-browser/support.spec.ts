@@ -15,6 +15,8 @@ for (const [locale, heading] of route === "support" ? [["zh-CN", "帮助与支�
     ]);
     await expect(page.locator("article")).not.toContainText("synthetic-do-not-forward");
     if (route === "privacy") {
+      await expect(page.locator("article")).toContainText(locale === "en" ? "Resend processes your email address" : "Resend 会处理你的邮箱地址");
+      await expect(page.locator("article")).toContainText(locale === "en" ? "creates PDFs in your browser" : "在浏览器中生成 PDF");
       await expect(page.locator("article")).toContainText(locale === "en" ? "not a data retention period" : "不是数据保存期限");
       await expect(page.locator("article")).toContainText(locale === "en" ? "may be stored before you confirm" : "可能在你确认前保存");
       await expect(page.locator("article")).toContainText(locale === "en" ? "When the entry is available" : "入口可用时");
@@ -100,3 +102,14 @@ test(`privacy links on auth and guest settings preserve ${locale}`, async ({ pag
   await expect(page).toHaveURL(new RegExp(`/privacy\\?lang=${locale}$`));
 });
 }
+
+test("app registration and reset links respect the requested language without changing web preferences", async ({ page }) => {
+  await page.goto("/forgot-password?lang=en");
+  await expect(page.getByRole("heading", { name: "Reset Password", exact: true })).toBeVisible();
+  await page.goto("/register?lang=en");
+  await expect(page.getByRole("heading", { name: "Create Account", exact: true })).toBeVisible();
+  await page.goto("/forgot-password?lang=unsupported");
+  await expect(page.getByRole("heading", { name: "重置密码", exact: true })).toBeVisible();
+  await page.goto("/forgot-password");
+  await expect(page.getByRole("heading", { name: "重置密码", exact: true })).toBeVisible();
+});

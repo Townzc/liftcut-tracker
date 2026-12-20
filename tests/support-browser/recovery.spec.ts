@@ -54,17 +54,21 @@ async function fixture(context: BrowserContext, options: { method?: string; old?
   });
   return { get updates() { return updates; }, get exchanges() { return exchanges; }, get logins() { return logins; }, unexpected, logouts };
 }
-async function requestLink(page: Page) {
+async function requestLink(page: Page, locale: "zh-CN" | "en" = "zh-CN") {
   await page.goto("/forgot-password");
   await page.locator("#email").fill("recovery@example.invalid");
   await page.locator("form button[type=submit]").click();
-  await expect(page.getByText(/如果此账号存在|If this account exists/)).toBeVisible();
+  const message = page.locator("form").getByRole("alert");
+  await expect(message).toBeVisible();
+  await expect(message).toHaveText(locale === "en"
+    ? "If this account exists, you will receive a reset link. Open it in this browser. Check spam too."
+    : "如果账号存在，你会收到重置链接。请在当前浏览器打开，也可检查垃圾邮件。");
 }
 
 test("PKCE link in a new tab, reload, explicit update and new-password login use actual SDK requests", async ({ page, context }) => {
   const auth = await fixture(context, { staleAccount: true });
   await context.addInitScript(() => localStorage.setItem("liftcut-ui", JSON.stringify({ state: { language: "en", theme: "light" }, version: 0 })));
-  await requestLink(page);
+  await requestLink(page, "en");
   const reset = await context.newPage();
   await reset.goto("/reset-password?code=valid-code");
   await expect(reset.getByLabel("New password", { exact: true })).toBeVisible();

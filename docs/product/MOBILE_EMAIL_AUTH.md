@@ -70,8 +70,9 @@ Local GoTrue acceptance covers both SDK and scoped paths with captured mail,
 wrong-verifier rejection, identity and replay; a separate auto-confirm fixture
 verifies immediate-session refusal and refresh-token revocation. The scoped test
 uses Node crypto primitives, not Expo/Hermes. iOS/Android JavaScript exports also
-do not prove native runtime behavior. The flag remains off until public SMTP and
-independently installed signed-iPhone secure-crypto/cold/warm/replay tests pass.
+do not prove native runtime behavior. The [SMTP check](ACCOUNT_RELEASE.md#email-delivery)
+covers web login and recovery. Keep the flag off until secure randomness,
+cold and warm returns and replay checks pass on an independently installed signed iPhone.
 
 ## PR 3: native binding and minimal UI preparation
 
@@ -86,11 +87,12 @@ Confirmation returns to password login. Cancelling local verification does not
 delete an account already created by Auth. Training approval/source/idempotency
 remain unchanged. Native encrypted storage is not claimed.
 
-`EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP` must equal `true` to expose registration or
+`EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP` must equal `true` to expose native registration or
 process a callback. It is absent/off by default and explicitly false in the
-example. Ordinary password login remains available. No EAS or production variable
-was changed. Keep the flag off until real SMTP delivery, native secure crypto and
-signed-iPhone cold/warm/repeated-link acceptance pass; Expo Go is not that evidence.
+example. The default build now links to web registration. Both modes link to web
+password recovery. These links send only the UI language. Open a recovery email
+in the browser that requested it, then return to the app to sign in. Keep native
+signup off until secure crypto and cold, warm and repeated links pass on signed iOS.
 
 The opt-in web UI check exports `apps/mobile` with `EXPO_NO_DOTENV=1`, signup flag
 `true`, Auth `http://127.0.0.1:55438`, key `mobile-signup-fixture-only` and API
@@ -104,8 +106,8 @@ default-off mobile web regression suite; the prior local-GoTrue test stays separ
 
 Use the fixed HTTPS web callback on the approved LiftCut host. Existing hosted
 redirect entries cover the two web domains; no `liftcut://` entry or production
-configuration is changed here. Real production email remains blocked by the
-separate SMTP preparation gate. Signed-iPhone installation/routing is untested.
+redirect change is needed. See [hosted email checks](APP_STORE_READINESS.md).
+Signed iPhone routing remains unverified.
 
 Run `npx playwright test --config playwright.mobile-email.config.ts` against a
 fixture build. The raw-response/browser cases run in quality CI. The local PKCE
