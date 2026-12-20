@@ -7,6 +7,7 @@
 - Recheck this account’s local recovery state across tabs. Discard stale confirmations and passwords without resubmitting or inferring server success.
 - Replayed 22 synthetic tool calls and added 49 bilingual quick-entry regressions. Fixed the one missed positive. All 150 development parser cases matched. The review checks rejected 16 wrong-exercise substitutions.
 - Passed 367 root and 68 mobile tests, 105 PostgreSQL checks on a fresh database, 112 product browser checks and 29 support browser checks. Repeated the two cross-tab scenarios five times each. Shared and mobile types, production build and lint passed with two existing research warnings.
+- CI trace showed an expected 409 before the test attached its listener. Seeded the queue outside the sync provider and now verify the rejection, unchanged pending bytes after cancellation, and the exact next record and receipt in PostgreSQL. All 10 focused repeats passed.
 - The follow-up used deterministic and simulated responses. No additional paid calls, production data changes or migrations. Independent user speech and signed-device testing are still needed.
 
 ## 2026-12-20 · Safer Agent records, approvals, guest logging and PDF reports
