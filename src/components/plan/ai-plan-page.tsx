@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Copy, LoaderCircle, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 
+import { PlanDraftReview } from "@/components/plan/plan-draft-review";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useRecipientConsent, recipientNotice } from "@/components/agent/use-recipient-consent";
 import { MODEL_DATA } from "@liftcut/core/model-data";
@@ -128,7 +129,7 @@ function getGuestQuotaRemaining(data: Record<string, unknown>): number | null {
   return typeof remaining === "number" ? remaining : null;
 }
 
-export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: boolean }) {
+export function AiPlanPage() {
   const t = useTranslations("ai");
   const tNav = useTranslations("nav");
   const tNutrition = useTranslations("nutrition");
@@ -137,7 +138,6 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
   const consent = useRecipientConsent(user ? `liftcut-coach-consent:${user.id}` : authMode === "guest" ? "liftcut-coach-consent:guest" : null, undefined, false);
   const en = locale === "en";
   const settings = useTrackerStore((state) => state.settings);
-  const refreshUserData = useTrackerStore((state) => state.refreshUserData);
   const ensureUserId = useTrackerStore((state) => state.ensureUserId);
   const setTrainingPlan = useTrackerStore((state) => state.setTrainingPlan);
   const language = useUIStore((state) => state.language);
@@ -163,8 +163,6 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
   const [aiConfigured, setAiConfigured] = useState(true);
   const [historyTraining, setHistoryTraining] = useState<HistoryItem[]>([]);
   const [historyNutrition, setHistoryNutrition] = useState<HistoryItem[]>([]);
-  const [trainingGenerationId, setTrainingGenerationId] = useState<string | null>(null);
-  const [nutritionGenerationId, setNutritionGenerationId] = useState<string | null>(null);
   const [trainingPlanDraft, setTrainingPlanDraft] = useState<AiTrainingPlan | null>(null);
   const [nutritionPlanDraft, setNutritionPlanDraft] = useState<AiNutritionPlan | null>(null);
   const [trainingJson, setTrainingJson] = useState("");
@@ -252,20 +250,14 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
     setError(null);
   };
 
-  const commitTrainingDraft = (plan: AiTrainingPlan, generationId?: string | null) => {
+  const commitTrainingDraft = (plan: AiTrainingPlan) => {
     setTrainingPlanDraft(plan);
     setTrainingJson(pretty(plan));
-    if (typeof generationId !== "undefined") {
-      setTrainingGenerationId(generationId);
-    }
   };
 
-  const commitNutritionDraft = (plan: AiNutritionPlan, generationId?: string | null) => {
+  const commitNutritionDraft = (plan: AiNutritionPlan) => {
     setNutritionPlanDraft(plan);
     setNutritionJson(pretty(plan));
-    if (typeof generationId !== "undefined") {
-      setNutritionGenerationId(generationId);
-    }
   };
 
   const updateTrainingDraft = (updater: (draft: AiTrainingPlan) => void) => {
@@ -405,19 +397,17 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
       const parsed = aiTrainingPlanSchema.parse(data.plan);
       const modelName = typeof data.model === "string" ? data.model : "deepseek-v4-flash";
       const promptVersion = typeof data.promptVersion === "string" ? data.promptVersion : "TRAINING_PROMPT_V1";
-      let generationId = typeof data.generationId === "string" ? data.generationId : null;
 
       if (authMode === "guest") {
-        const historyItem = pushGuestTrainingHistory({
+        pushGuestTrainingHistory({
           modelName,
           promptVersion,
           parsedPlan: parsed,
           rawResponse: data.plan,
         });
-        generationId = historyItem.id;
       }
 
-      commitTrainingDraft(parsed, generationId);
+      commitTrainingDraft(parsed);
       if (authMode === "guest") {
         const quotaState = consumeGuestAiQuota(guestAiLimit);
         const responseQuota = getGuestQuotaRemaining(data) ?? quotaState.remaining;
@@ -476,19 +466,17 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
       const parsed = aiNutritionPlanSchema.parse(data.plan);
       const modelName = typeof data.model === "string" ? data.model : "deepseek-v4-flash";
       const promptVersion = typeof data.promptVersion === "string" ? data.promptVersion : "NUTRITION_PROMPT_V1";
-      let generationId = typeof data.generationId === "string" ? data.generationId : null;
 
       if (authMode === "guest") {
-        const historyItem = pushGuestNutritionHistory({
+        pushGuestNutritionHistory({
           modelName,
           promptVersion,
           parsedPlan: parsed,
           rawResponse: data.plan,
         });
-        generationId = historyItem.id;
       }
 
-      commitNutritionDraft(parsed, generationId);
+      commitNutritionDraft(parsed);
       if (authMode === "guest") {
         const quotaState = consumeGuestAiQuota(guestAiLimit);
         const responseQuota = getGuestQuotaRemaining(data) ?? quotaState.remaining;
@@ -520,26 +508,17 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
   };
 
   const saveTraining = async () => {
+    if (authMode !== "guest") return;
     setLoading("save-training");
     clearFeedback();
     try {
       const parsed = aiTrainingPlanSchema.parse(trainingPlanDraft ?? JSON.parse(trainingJson));
-      if (authMode === "guest") {
-        const userId = await ensureUserId();
-        const mappedPlan = mapAiTrainingPlanToTrainingPlan({
-          userId,
-          plan: parsed,
-        });
-        await setTrainingPlan(mappedPlan);
-        setMessage(t("trainingSaveSuccess"));
-        return;
-      }
-
-      await requestJson("/api/ai/save-training-plan", {
-        method: "POST",
-        body: JSON.stringify({ generation_id: trainingGenerationId, plan: parsed }),
+      const userId = await ensureUserId();
+      const mappedPlan = mapAiTrainingPlanToTrainingPlan({
+        userId,
+        plan: parsed,
       });
-      await refreshUserData();
+      await setTrainingPlan(mappedPlan);
       setMessage(t("trainingSaveSuccess"));
     } catch (saveError) {
       setError(normalizeActionError(saveError, { fallback: t("trainingSaveFailed") }));
@@ -549,21 +528,13 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
   };
 
   const saveNutrition = async () => {
+    if (authMode !== "guest") return;
     setLoading("save-nutrition");
     clearFeedback();
     try {
       const parsed = aiNutritionPlanSchema.parse(nutritionPlanDraft ?? JSON.parse(nutritionJson));
-      if (authMode === "guest") {
-        saveGuestNutritionPlan(parsed);
-        setMessage(t("nutritionSaveGuestSuccess"));
-        return;
-      }
-
-      await requestJson("/api/ai/save-nutrition-plan", {
-        method: "POST",
-        body: JSON.stringify({ generation_id: nutritionGenerationId, plan: parsed, activate: true }),
-      });
-      setMessage(t("nutritionSaveSuccess"));
+      saveGuestNutritionPlan(parsed);
+      setMessage(t("nutritionSaveGuestSuccess"));
     } catch (saveError) {
       setError(normalizeActionError(saveError, { fallback: t("nutritionSaveFailed") }));
     } finally {
@@ -965,13 +936,12 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
                     ))}
                   </div>
 
-                  <Button onClick={saveTraining} disabled={!trainingPlanDraft || Boolean(loading)}>
+                  {authMode === "guest" ? <Button onClick={saveTraining} disabled={!trainingPlanDraft || Boolean(loading)}>
                     {loading === "save-training" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    {loading === "save-training" ? t("savingTrainingPlan") : t("saveTrainingPlan")}
-                  </Button>
-                  {approvalEnabled && authMode === "authenticated" && <Link href="/plan/review" className="ml-3 text-sm underline" onClick={() => {
-                    if(user&&ownerLifecycle.active(user.id))sessionStorage.setItem(`liftcut-p1-draft:${user.id}`, JSON.stringify(trainingPlanDraft));
-                  }}>{requestLocale === "zh-CN" ? "检查版本并批准保存" : "Review version and approve"}</Link>}
+                    {loading === "save-training" ? t("savingTrainingPlan") : t("saveTrainingPlan")}</Button> : user && trainingPlanDraft ? (
+                    <PlanDraftReview key={user.id} owner={user.id} en={en} kind="training" disabled={Boolean(loading)}
+                      plan={trainingPlanDraft} context={{ weeklyDays: weeklyTrainingDays, sessionMinutes: sessionDurationMinutes, equipment: effectiveAvailableEquipment, notes: extraNotes }} />
+                  ) : null}
                 </>
               )}
             </TabsContent>
@@ -1178,10 +1148,12 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
                     ))}
                   </div>
 
-                  <Button onClick={saveNutrition} disabled={!nutritionPlanDraft || Boolean(loading)}>
+                  {authMode === "guest" ? <Button onClick={saveNutrition} disabled={!nutritionPlanDraft || Boolean(loading)}>
                     {loading === "save-nutrition" ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    {loading === "save-nutrition" ? t("savingNutritionPlan") : t("saveNutritionPlan")}
-                  </Button>
+                    {loading === "save-nutrition" ? t("savingNutritionPlan") : t("saveNutritionPlan")}</Button> : user && nutritionPlanDraft ? (
+                    <PlanDraftReview key={user.id} owner={user.id} en={en} kind="nutrition" disabled={Boolean(loading)}
+                      plan={nutritionPlanDraft} context={{ weeklyDays: 7, sessionMinutes: 60, equipment: [], notes: extraNotes }} />
+                  ) : null}
                 </>
               )}
             </TabsContent>
@@ -1262,7 +1234,7 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
                           return;
                         }
 
-                        commitTrainingDraft(parsed.data, item.id);
+                        commitTrainingDraft(parsed.data);
                         setMessage(t("historyLoaded"));
                       }}
                     >
@@ -1310,7 +1282,7 @@ export function AiPlanPage({ approvalEnabled = false }: { approvalEnabled?: bool
                           return;
                         }
 
-                        commitNutritionDraft(parsed.data, item.id);
+                        commitNutritionDraft(parsed.data);
                         setMessage(t("historyLoaded"));
                       }}
                     >

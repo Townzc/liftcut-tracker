@@ -159,7 +159,7 @@ export class AgentStore {
       const p = (await db.query(`insert into agent_private.proposals(user_id,run_id,version,context_revision,content_hash,plan)
         values($1,$2,1,0,$3,$4) returning id`, [userId,run.id,hash,JSON.stringify(plan)])).rows[0];
       await db.query("update agent_private.runs set current_proposal=$2,status='awaiting_approval',revision=1 where id=$1", [run.id,p.id]);
-      await this.event(db, run, "proposal_published", "coach_model", {proposalId:p.id,contentHash:hash});
+      await this.event(db, run, "proposal_published", note?.type === "edited_plan_preview" ? "user_request" : "coach_model", {proposalId:p.id,contentHash:hash});
       if (note) await this.event(db, run, note.type, "system", note.data);
       return {ok:true,value:await this.view(db,run)};
     });
