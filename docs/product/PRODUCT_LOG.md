@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-20 · Bind Agent drafts to actual reports and clear stale deletion forms
+
+- After #212, adversarial tool calls could still quote the right number from the wrong person, day or field. A second deletion tab retained a stale recovery card after the first finished cleanup.
+- Check the whole report and only permit an explicit continuation of the preceding turn. Keep food mass separate from protein. Retain known reps when the user explicitly forgot the weight.
+- Recheck this account’s local recovery state across tabs. Discard stale confirmations and passwords without resubmitting or inferring server success.
+- Replayed 22 synthetic tool calls and added 49 bilingual quick-entry regressions. Fixed the one missed positive. All 150 development parser cases matched. The review checks rejected 16 wrong-exercise substitutions.
+- Passed 367 root and 68 mobile tests, 105 PostgreSQL checks on a fresh database, 112 product browser checks and 29 support browser checks. Repeated the two cross-tab scenarios five times each. Shared and mobile types, production build and lint passed with two existing research warnings.
+- The follow-up used deterministic and simulated responses. No additional paid calls, production data changes or migrations. Independent user speech and signed-device testing are still needed.
+
 ## 2026-12-20 · Safer Agent records, approvals, guest logging and PDF reports
 
 - Prevent goals, guesses and missed acknowledgements from becoming saved facts. Reject skipped or planned meals, questions and mismatched explicit dates in record drafts. Keep extra sets editable, exclude voids, and check the target exercise, session, evidence and adjustment limits in workout reviews.
