@@ -126,7 +126,8 @@ createServer(async(req,res)=>{
     chosen=call("prepare_body",{...bodyEmpty,dateQuote:"现在",weightQuote:"七十三点一公斤",foodQuote:"一碗牛肉面"});
   }else if(text.includes("称")||text.includes("秤")){
     chosen=call("prepare_body",{...bodyEmpty,weightQuote:"七十二点五公斤",dateQuote:text.includes("昨天")?"昨天":null});
-  }else if(text.includes("吃了一碗牛肉面")){
+  }else if(text.includes("吃了一碗牛肉面")||text.includes("中午准备吃一碗牛肉面")){
+    // Deliberately propose a future meal as an actual, using strictly literal quotes.
     chosen=call("prepare_food",{...foodEmpty,foodQuote:"一碗牛肉面",mealQuote:"中午"});
   }else if(text.includes("实打实")||text.includes("[current-read]")||text.includes("[context-"))chosen=call("current_workout",{});
   else if(text.includes("体重")||text.includes("昨天呢")||text.includes("午餐")||text.includes("吃了")){

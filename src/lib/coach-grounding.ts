@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { personalEntrySchema, preferenceKeySchema, type PersonalEntry } from "./personal-records";
+import { isUnreportedMeal, personalEntrySchema, preferenceKeySchema, type PersonalEntry } from "./personal-records";
 import { parseWorkoutLog, type LogDraft } from "@liftcut/core/workout-log-parser";
 import { workoutContext } from "@liftcut/core/workout-context";
 import type { Session } from "@liftcut/core/today";
@@ -101,17 +101,26 @@ export function assertActualReport(text:string) {
     fail("NOT_AN_ACTUAL_REPORT");
 }
 export function groundPersonal(input:unknown,texts:string[],anchor:string):PersonalEntry {
-  const p=personalExtractionSchema.parse(input);assertActualReport(texts.at(-1)??"");
-  const date=groundedDate(p.dateQuote,texts,anchor);
+  const p=personalExtractionSchema.parse(input), current=texts.at(-1)??"";
+  assertActualReport(current);
+  const eligible=(text:string)=>p.kind!=="food" || !isUnreportedMeal(text);
+  if(!eligible(current))fail("NOT_AN_ACTUAL_REPORT");
+  // The model may drop an explicit date or quote an earlier, unrealized meal.
+  // Only let literal fields come from reports compatible with the chosen day.
+  const actual=texts.filter(eligible);
+  const date=groundedDate(p.dateQuote,actual,anchor);
+  const matchesDay=(text:string)=>(normalize(text).match(/\d{4}-\d{2}-\d{2}/g)??[]).every(day=>day===date);
+  if(!matchesDay(current))fail("DATE_NEEDS_CLARIFICATION");
+  const sources=actual.filter(matchesDay);
   if(p.kind==="body") {
     if([p.foodQuote,p.mealQuote,p.caloriesQuote,p.proteinQuote].some(v=>v!==null))fail("MIXED_ENTRY");
-    return personalEntrySchema.parse({kind:"body",date,weightKg:measurement(p.weightQuote,texts,"weight")?.value??null,waistCm:measurement(p.waistQuote,texts,"waist")?.value??null});
+    return personalEntrySchema.parse({kind:"body",date,weightKg:measurement(p.weightQuote,sources,"weight")?.value??null,waistCm:measurement(p.waistQuote,sources,"waist")?.value??null});
   }
   if(p.weightQuote!==null || p.waistQuote!==null || p.foodQuote===null || p.mealQuote===null)fail("MEAL_NEEDS_CLARIFICATION");
-  literal(p.foodQuote,texts);const meal=literal(p.mealQuote,texts);
+  literal(p.foodQuote,sources);const meal=literal(p.mealQuote,sources);
   const meals:Record<string,string>={早餐:"breakfast",早饭:"breakfast",早上:"breakfast",breakfast:"breakfast",午餐:"lunch",午饭:"lunch",中午:"lunch",lunch:"lunch",晚餐:"dinner",晚饭:"dinner",晚上:"dinner",dinner:"dinner",加餐:"snack",零食:"snack",snack:"snack"};
   if(!meals[meal])fail("MEAL_NEEDS_CLARIFICATION");
-  return personalEntrySchema.parse({kind:"food",date,foodName:p.foodQuote,mealType:meals[meal],calories:measurement(p.caloriesQuote,texts,"calories")?.value??null,protein:measurement(p.proteinQuote,texts,"protein")?.value??null});
+  return personalEntrySchema.parse({kind:"food",date,foodName:p.foodQuote,mealType:meals[meal],calories:measurement(p.caloriesQuote,sources,"calories")?.value??null,protein:measurement(p.proteinQuote,sources,"protein")?.value??null});
 }
 export function groundExercise(input:unknown,texts:string[],anchor:string):PersonalEntry {
   const p=exerciseExtractionSchema.parse(input),current=texts.at(-1)??"",source=[current];assertActualReport(current);

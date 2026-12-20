@@ -56,6 +56,23 @@ export const guestFactSchema=z.object({id:z.uuid(),entry:personalEntrySchema,sou
   text:z.string().max(400),createdAt:z.iso.datetime(),undo:z.null()}).strict();
 export const guestFactsSchema=z.array(guestFactSchema).max(500).refine(rows=>new Set(rows.map(r=>r.id)).size===rows.length,"Duplicate fact ID");
 
+/** A meal name can prefix a question, a plan or a missed meal. Check the
+ * whole message, not just a food substring selected by a tool. Keep negated
+ * ingredients and unknown nutrients like “没有加糖” and “热量没查” valid. */
+export function isUnreportedMeal(input: string): boolean {
+  const text = input.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+  const zh = text.replaceAll(" ", "");
+  const question = /[?吗嘛]|呢[。!]*$|什么|多少|能否|如何|怎么|要不要|可不可以|是不是|推荐|建议/.test(zh)
+    || /\b(?:can i|did i|what|how|recommend|suggest)\b/.test(text);
+  const intent = /准备|打算|想(?:要)?(?:吃|喝|点|来)|要(?:吃|喝|点)|将要|待会|等会|一会儿|等下|下次|明[天早晚日]|后天|可能|大概|也许|假如|假设|如果|计划|目标/.test(zh)
+    || /\b(?:should|could|would|might|maybe|perhaps|planning|planned|intend|tomorrow|later|will|want to|going to)\b/.test(text);
+  const skipped = /(?:没(?:有)?|未|不|别|不想|不能)(?:再|去|来得及|打算)?(?:吃|喝|用餐|进食|摄入|点餐)/.test(zh)
+    || /跳过|没(?:有)?来得及|没(?:有)?[。!]*$|不记|别记|不要记|不是|取消|撤销/.test(zh)
+    || /\b(?:skip(?:ped|ping)?|missed|none|nothing|no (?:food|meal|breakfast|lunch|dinner|snack))\b/.test(text)
+    || /\b(?:not|never|(?:did|do|does|has|have|had|was|is|wo|ca)n't) (?:yet|eat\w*|ate|had|have|having|dr[iau]nk\w*|order\w*)\b/.test(text);
+  return question || intent || skipped;
+}
+
 /** Full-string grammar: no estimate, silent truncation, target-to-actual copy or partial numeric parsing. */
 export function parsePersonalEntry(input: string, anchorDate: string): PersonalEntry | null {
   if (!recordDate.safeParse(anchorDate).success || input.length > 400) return null;
@@ -69,6 +86,7 @@ export function parsePersonalEntry(input: string, anchorDate: string): PersonalE
     const day = new Date(`${anchorDate}T12:00:00Z`); day.setUTCDate(day.getUTCDate() - 1); date = day.toISOString().slice(0,10);
     text = text.replace(/^(昨天|yesterday)\s*/i, "");
   } else text = text.replace(/^(今天|今日|today)\s*/i, "");
+  if (date > anchorDate) return null;
   const number = "(\\d+(?:\\.\\d+)?)";
   const weight = new RegExp(`^(?:体重|weight)\\s*${number}\\s*(?:公斤|千克|kg)(?:[ ,，]+(?:腰围|waist)\\s*${number}\\s*(?:厘米|cm))?$`, "i").exec(text);
   const waist = new RegExp(`^(?:腰围|waist)\\s*${number}\\s*(?:厘米|cm)$`, "i").exec(text);
@@ -78,7 +96,7 @@ export function parsePersonalEntry(input: string, anchorDate: string): PersonalE
     return result.success ? result.data : null;
   }
   const meal = /^(早餐|午餐|晚餐|加餐|breakfast|lunch|dinner|snack)\s*[:：]?\s*(.+)$/i.exec(text);
-  if (!meal) return null;
+  if (!meal || isUnreportedMeal(text)) return null;
   const values = new RegExp(`^(.+?)(?:[,， ]+${number}\\s*(?:千卡|大卡|kcal))?(?:[,， ]+(?:蛋白质|protein)\\s*${number}\\s*(?:克|g))?$`, "i").exec(meal[2]);
   if (!values || /\d|千卡|大卡|kcal|蛋白质|protein|kg|[?？]/i.test(values[1])) return null;
   const meals: Record<string,string> = {早餐:"breakfast",午餐:"lunch",晚餐:"dinner",加餐:"snack"};

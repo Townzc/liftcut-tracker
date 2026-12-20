@@ -187,7 +187,9 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
             lines=[en?"Your full history could not be read. Connect and try again; a failed read does not mean you have no records.":"暂时无法读取完整记录，请联网后重试。读取失败不代表没有记录。"];
           }
         }
-      } else if (/体重|腰围|午餐|早餐|晚餐|饮食|蛋白质|weight|waist|breakfast|lunch|dinner|protein/i.test(input)) {
+      } else if (/午餐|早餐|晚餐|加餐|午饭|晚饭|早饭|breakfast|lunch|dinner|snack/i.test(input)) {
+        reply="data";lines=[en?"No meal saved. To log something you ate, type ‘lunch rice’. Calories and protein are optional.":"没有保存饮食记录。吃过后可以直接发「午餐 鸡肉饭」，热量和蛋白质可以不填。"];
+      } else if (/体重|腰围|饮食|蛋白质|weight|waist|protein/i.test(input)) {
         reply="data";lines=[en?"Please include explicit numbers and units, e.g. ‘log weight 72.5 kg’ or ‘log lunch rice 600 kcal protein 25 g’. I won't estimate missing values.":"请写出明确的数值和单位，例如「记下体重 72.5 公斤」，或「记录午餐 鸡肉饭 600 千卡 蛋白质 25 克」。不知道的数值可以不写。"];
       } else {
       const intent = coachIntent(input, active, exerciseId || undefined);

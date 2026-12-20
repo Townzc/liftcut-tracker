@@ -37,6 +37,25 @@ test("model consent, oral body draft, no write until confirmation, signed replay
   expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
+test("skipped meals and questions stay out of drafts, including a wrong model proposal for a future meal",async({page})=>{
+  await login(page);
+  for(const text of ["午餐没吃","早餐吃了吗","晚餐准备吃鸡肉饭"]){
+    await send(page,text);
+    await expect(page.getByTestId("personal-draft")).toHaveCount(0);
+    if(text==="午餐没吃")await expect(page.getByTestId("coach-turn").last()).toContainText("没有保存饮食记录");
+    await expect(page.getByRole("button",{name:"确认补录",exact:true})).toHaveCount(0);
+  }
+  await enable(page);
+  await send(page,"中午准备吃一碗牛肉面");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("没有保存");
+  await expect(page.getByTestId("personal-draft")).toHaveCount(0);
+  expect(await entries(page)).toEqual([]);
+  await send(page,"中午吃了一碗牛肉面，热量没查到，帮我记一下");
+  await expect(page.getByTestId("personal-draft")).toContainText("一碗牛肉面");
+  await expect(page.getByTestId("personal-draft")).toContainText("— kcal");
+  expect(await entries(page)).toEqual([]);
+});
+
 test("natural food draft keeps nulls; tampering, cross-user reuse, response loss and offline confirmation",async({page,context})=>{
   await login(page);await enable(page);await send(page,"中午吃了一碗牛肉面，热量没查到，帮我记一下");
   await expect(page.getByTestId("personal-draft")).toContainText("— kcal");
