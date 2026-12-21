@@ -5,8 +5,8 @@ import type { SetRequest } from "@liftcut/core/today";
 import { projectOutbox, type WorkoutOperation } from "@liftcut/core/workout-outbox";
 import { randomUUID } from "expo-crypto";
 import { getCalendars } from "expo-localization";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router, useNavigation } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { KeepScreenOn, RestBar, RestLength, useRest } from "@/components/rest-bar";
 import { ReviewCard } from "@/components/review-card";
@@ -24,17 +24,28 @@ import { feedback } from "@/lib/workout-aids";
 export default function Today() {
   const { t, locale } = useI18n(), c = useColors(), { outbox, state } = useWorkout();
   const [loading, setLoading] = useState(true);
+  const navigation = useNavigation(), reading = useRef<typeof outbox>(null);
   const [notice, setNotice] = useState<"offlineData" | "localConflict" | null>(null), [dayId, setDayId] = useState("");
   const load = useCallback(async () => {
-    if (!outbox) return;
+    if (!outbox || reading.current === outbox) return;
+    reading.current = outbox;
     setLoading(true);
-    try { await outbox.load(); await outbox.refresh(); setNotice(null); }
+    try { await outbox.load(); await outbox.refresh(); if (reading.current === outbox) setNotice(null); }
     catch (error) {
+      if (reading.current !== outbox) return;
       if (error instanceof ApiError && error.status === 401) { await supabase?.auth.signOut(); return; }
       setNotice("offlineData"); // The stored snapshot and queue are already on screen.
-    } finally { setLoading(false); }
+    } finally { if (reading.current === outbox) { reading.current = null; setLoading(false); } }
   }, [outbox]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useEffect(() => {
+    // The protected stack can mount after its first focus event on iOS.
+    // Start once on mount and refresh on subsequent returns from other screens.
+    let away = false;
+    const blur = navigation.addListener("blur", () => { away = true; });
+    const focus = navigation.addListener("focus", () => { if (away) { away = false; void load(); } });
+    void load();
+    return () => { blur(); focus(); };
+  }, [navigation, load]);
   async function write(operation: WorkoutOperation) {
     if (!outbox) return false;
     try { await outbox.enqueue(operation); setNotice(null); return true; }
@@ -55,7 +66,7 @@ export default function Today() {
   const chosen = dayId || data?.days[0]?.id || "";
   return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={() => void load()} />}>
-    {state && <View testID="outbox-status" style={styles.gap}>
+    {state && (head || (data && !notice && !loading)) && <View testID="outbox-status" style={styles.gap}>
       {head?.status === "conflict" ? <Card>
         <Text accessibilityRole="alert" style={text}>{t("conflict", { count: pending })}</Text>
         <Button variant="outline" label={t("keepCloud")} onPress={() => void outbox?.discardConflict().catch(() => setNotice("offlineData"))} />
@@ -63,10 +74,14 @@ export default function Today() {
         : <View style={styles.row}><Text style={muted}>{pending ? t("pending", { count: pending }) : t("synced")}</Text>
           {pending > 0 && <Button variant="outline" label={t("syncNow")} onPress={() => void outbox?.retry()} />}</View>}
     </View>}
-    {(notice ?? (head?.status === "retry" && head.error === "NETWORK" ? "offlineData" : null)) &&
+    {data && (notice ?? (head?.status === "retry" && head.error === "NETWORK" ? "offlineData" : null)) &&
       <Text accessibilityRole="alert" style={text}>{t(notice ?? "offlineData")}</Text>}
     {view?.error && <Text accessibilityRole="alert" style={text}>{t("localConflict")}</Text>}
-    {!data ? <Text style={muted}>{t(loading ? "loading" : "networkError")}</Text>
+    {!data ? loading ? <Text style={muted}>{t("loading")}</Text> : <Card>
+      <Text accessibilityRole="alert" style={text}>{t("networkError")}</Text>
+      <Button label={t("retry")} onPress={() => void load()} />
+      <Button variant="outline" label={t("tryQuick")} onPress={() => router.push("/coach?mode=quick")} />
+    </Card>
       : !session ? state?.items.some(i => i.action === "start") ? <Card><Text style={text}>{t("starting")}</Text></Card>
         : data.days.length ? <Card>
           <Text style={[styles.heading, text]}>{t("chooseDay")}</Text>

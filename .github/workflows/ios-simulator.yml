@@ -11,6 +11,9 @@ on:
       - scripts/prepare-ios-downloads.py
       - tests/ci/test_ios_downloads.py
       - tests/ci/ios_download_checks.rb
+      - tests/ci/ios-coach.yaml
+      - tests/ci/ios-fixture.mjs
+      - scripts/rehearse-ios.sh
   workflow_dispatch:
 
 permissions:
@@ -34,11 +37,15 @@ jobs:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
       EXPO_NO_DOTENV: "1"
-      # Compile-only artifact: no production credentials, API calls or EAS usage.
-      EXPO_PUBLIC_API_URL: https://example.invalid
+      # Disposable simulator only. No production credentials, external APIs or EAS usage.
+      EXPO_PUBLIC_API_URL: http://127.0.0.1:55273
+      EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:55273
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: simulator-only
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -80,8 +87,20 @@ jobs:
           python3 ../../scripts/inspect-ios-artifact.py \
             --archive "$RUNNER_TEMP/liftcut-ios-simulator.tgz" --source-sha "$GITHUB_SHA" \
             > "$RUNNER_TEMP/ios-inventory.json"
-          printf 'Simulator Release compile only. No signing, iPhone installation, login or acceptance.\nCommit: %s\n' \
+          printf 'Unsigned simulator Release compiled. No physical iPhone or TestFlight.\nCommit: %s\n' \
             "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise onboarding, quick log, undo and opt-in chat on iOS with synthetic data
+        working-directory: .
+        timeout-minutes: 20
+        run: bash scripts/rehearse-ios.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: simulator-evidence-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/simulator-evidence/**/*.png
+            ${{ runner.temp }}/simulator-evidence/events.json
+          retention-days: 3
       - uses: actions/upload-artifact@v6
         if: always()
         with:

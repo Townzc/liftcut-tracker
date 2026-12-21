@@ -24,3 +24,32 @@ test("server errors keep their status and code; malformed bodies are rejected", 
     (e: unknown) => e instanceof ApiError && e.code === "HTTP_502");
   await assert.rejects(getJson("/x", session, todaySchema, async () => Response.json({ days: "nope", session: null })));
 });
+
+test("a stalled read times out even when the transport ignores abort, and can be retried", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let request: AbortSignal | undefined;
+  const stuck = getJson("/today", session, todaySchema, (_, init) => {
+    request = init?.signal ?? undefined;
+    return new Promise(() => {});
+  });
+  t.mock.timers.tick(15000);
+  await assert.rejects(stuck, /TIMEOUT/);
+  assert.equal(request?.aborted, true);
+  const data = await getJson("/today", session, todaySchema, async () => Response.json({ days: [], session: null }));
+  assert.deepEqual(data.days, []);
+});
+
+test("account shutdown stops the body read and rejects new requests with the old signal", async () => {
+  const account = new AbortController();
+  let reads = 0;
+  const read = () => getJson("/today", session, todaySchema, async () => {
+    reads++;
+    return new Response(new ReadableStream());
+  }, account.signal);
+  const pending = read();
+  await Promise.resolve();
+  account.abort();
+  await assert.rejects(pending, /CANCELLED/);
+  await assert.rejects(read(), /CANCELLED/);
+  assert.equal(reads, 1);
+});

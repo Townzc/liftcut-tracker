@@ -1015,6 +1015,12 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55440
       NEXT_PUBLIC_SUPABASE_ANON_KEY: w1b-local-fixture-anon
     steps:
+      - name: Keep automatic database connections off the browser fixture ports
+        run: |
+          # The disposable Ubuntu host can otherwise give a local Postgres
+          # client the auth port before Playwright gets to bind it.
+          existing="$(sysctl -n net.ipv4.ip_local_reserved_ports)"
+          sudo sysctl -q -w "net.ipv4.ip_local_reserved_ports=${existing:+$existing,}55440,59999"
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0

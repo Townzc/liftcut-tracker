@@ -23,7 +23,24 @@ async function parse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await response.json());
 }
 export async function getJson<T>(path: string, session: Credentials, schema: z.ZodType<T>, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<T> {
-  return parse(await fetcher(`${apiBase}${path}`, { headers: apiHeaders(session), cache: "no-store", signal }), schema);
+  // Bound the complete read, including a stalled body, even when a native
+  // transport ignores cancellation. Only the winning response can reach storage.
+  if (signal?.aborted) throw new Error("CANCELLED");
+  const request = new AbortController();
+  const cancel = () => request.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, 15000);
+  try {
+    const stopped = new Promise<never>((_, reject) => {
+      request.signal.addEventListener("abort", () => reject(new Error(signal?.aborted ? "CANCELLED" : "TIMEOUT")), { once: true });
+    });
+    const read = fetcher(`${apiBase}${path}`, { headers: apiHeaders(session), cache: "no-store", signal: request.signal })
+      .then(response => parse(response, schema));
+    return await Promise.race([read, stopped]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 // Checks the fields the app relies on; loose objects keep the rest, because the offline
 // outbox stores and projects the server's full snapshot.

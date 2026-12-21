@@ -32,9 +32,9 @@ export default function SignIn() {
       <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>{t("signInTitle")}</Text>
       <Text style={{ color: c.muted, lineHeight: 22 }}>{t("signInSharedAccount")}</Text>
       {!supabase ? <Text accessibilityRole="alert" style={{ color: c.text }}>{t("notConfigured")}</Text> : <>
-        <TextInput style={input} value={email} onChangeText={setEmail} placeholder={t("email")} placeholderTextColor={c.muted}
+        <TextInput testID="sign-in-email" style={input} value={email} onChangeText={setEmail} placeholder={t("email")} placeholderTextColor={c.muted}
           accessibilityLabel={t("email")} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" />
-        <TextInput style={input} value={password} onChangeText={setPassword} placeholder={t("password")} placeholderTextColor={c.muted}
+        <TextInput testID="sign-in-password" style={input} value={password} onChangeText={setPassword} placeholder={t("password")} placeholderTextColor={c.muted}
           accessibilityLabel={t("password")} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={() => void submit()} />
         {failed && <Text accessibilityRole="alert" style={{ color: c.text }}>{t("signInFailed")}</Text>}
         <Button label={busy ? t("signingIn") : t("signIn")} disabled={busy || !email.trim() || !password} onPress={() => void submit()} />
