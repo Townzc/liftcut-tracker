@@ -32,6 +32,7 @@ export default function Settings() {
       <Text style={{ color: c.muted }}>{t("server")} · {apiBase}</Text>
       {access.showEntry && <Link href="/delete-account" style={{ color: c.text, paddingVertical: 12 }}>{t("deleteAccount")} ›</Link>}
     </Card>
+    <Link href="/guide" style={{ color: c.text, fontSize: 16, textAlign: "center", paddingVertical: 14 }}>{t("guide")} ›</Link>
     <Button variant="outline" label={t("signOut")} onPress={() => void supabase?.auth.signOut()} />
     <SupportLink />
     <PrivacyLink />

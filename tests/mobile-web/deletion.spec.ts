@@ -59,7 +59,7 @@ test("phone requires confirmation, preserves unknown deletion across reload, fen
   await page.goto("/coach"); await expect(page).toHaveURL(/\/delete-account$/);
   if (process.env.MOBILE_BETA_ACCOUNT_GATES === "true") {
     // A cold launch into either public auth route must still honor the pending deletion.
-    for (const path of ["/register", "/auth/callback?code=expired"]) {
+    for (const path of ["/register", "/auth/callback?code=expired", "/guide"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/delete-account$/);
       await expect(page.getByText(/删除处理中或结果待核实/)).toBeVisible();

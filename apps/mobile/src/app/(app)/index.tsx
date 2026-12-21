@@ -5,7 +5,7 @@ import type { SetRequest } from "@liftcut/core/today";
 import { projectOutbox, type WorkoutOperation } from "@liftcut/core/workout-outbox";
 import { randomUUID } from "expo-crypto";
 import { getCalendars } from "expo-localization";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { KeepScreenOn, RestBar, RestLength, useRest } from "@/components/rest-bar";
@@ -76,7 +76,12 @@ export default function Today() {
           })}
           <Button label={t("start")} disabled={!chosen || paused} onPress={() => void write({ action: "start", body: { id: randomUUID(), dayId: chosen,
             timezone: getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone } })} />
-        </Card> : <Text style={text}>{t("noPlan")}</Text>
+        </Card> : <Card>
+          <Text style={[styles.heading, text]}>{t("noPlan")}</Text>
+          <Text style={muted}>{t("noPlanHint")}</Text>
+          <Button label={t("tryQuick")} onPress={() => router.push("/coach?mode=quick")} />
+          <Button label={t("guide")} variant="outline" onPress={() => router.push("/guide")} />
+        </Card>
       : <>
         <KeepScreenOn active={active} />
         {active && <RestBar rest={rest} />}

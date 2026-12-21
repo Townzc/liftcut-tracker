@@ -60,3 +60,41 @@ for (const locale of ["zh-CN", "en"] as const) {
     }
   });
 }
+
+for (const locale of ["zh-CN", "en"] as const) test(`guide stays local and leads to a blank quick log in ${locale}`, async ({ page }) => {
+  const zh = locale === "zh-CN", posts: string[] = [], errors: string[] = [];
+  await page.setViewportSize({ width: zh ? 390 : 320, height: zh ? 844 : 568 });
+  await page.emulateMedia({ colorScheme: zh ? "light" : "dark" });
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("request", req => { if (req.method() === "POST") posts.push(req.url()); });
+  await setup(page, locale, false);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/sign-in");
+  await button(zh ? "新手教程" : "Getting started").click();
+  await expect(page.getByText(zh ? "深蹲 40 公斤，8 次" : "Squat 40 kg x 8 reps")).toBeVisible();
+  await page.screenshot({ path: `node_modules/.cache/mobile-web/guide-${locale}.png` });
+  await button(zh ? "体重" : "Weight").click(); await button(zh ? "预览示例" : "Preview example").click();
+  await expect(page.getByTestId("guide-value")).toHaveText("65 kg");
+  await button(zh ? "上一步" : "Back").click();
+  await button(zh ? "训练" : "Exercise").click(); await button(zh ? "预览示例" : "Preview example").click();
+  await expect(page.getByTestId("guide-value")).toContainText("40 kg × 8");
+  await button(zh ? "确认示例" : "Confirm example").click();
+  const view = page.getByTestId("guide-page");
+  for (const name of zh ? ["今日训练", "教练", "历史", "设置"] : ["Today", "Coach", "History", "Settings"]) {
+    await expect(view).toContainText(name);
+  }
+  await expect(view).toContainText("PDF");
+  await page.screenshot({ path: `node_modules/.cache/mobile-web/guide-map-${locale}.png` });
+  await button(zh ? "去登录" : "Go to sign in").click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  expect(posts).toEqual([]);
+  await setup(page, locale, true);
+  await page.goto("/settings");
+  await page.getByRole("link", { name: zh ? /新手教程/ : /Getting started/ }).click();
+  await button(zh ? "跳过" : "Skip").click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.goto("/");
+  await button(zh ? "去快速记录" : "Open quick log").click();
+  await expect(page.getByLabel(zh ? "快速记录内容" : "Quick log entry")).toHaveValue("");
+  expect(posts).toEqual([]); expect(errors).toEqual([]);
+});

@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-21 — Practice a first entry without touching real data
+
+- New visitors needed to see how an entry works before creating a plan or connecting AI.
+- Both clients share three bilingual, parsed examples and an optional feature map. Web /guide preserves an existing session and only starts a guest on request.
+- Added replay, skip and first-entry paths. Fixed the Expo default route after cold-launch tests caught an unintended guide redirect.
+- Local checks passed 370 root and 68 mobile tests, typechecks, lint (two existing warnings), Next build and both native JS exports.
+- Browser results were 18 web, 25 default mobile, 4 dual account gate, 8 beta Agent and 8 signup/recipient cases. Opposite flag cases were excluded.
+- Fixtures only. No demo recording or signed build. Verify the public guide link after deployment and rehearse native navigation before TestFlight.
+
 ## 2026-12-21 · A first set before model consent
 
 - The Coach screen separates local quick entry from chat. It previews, edits and cancels before using the same queues, confirmation receipts and compensating undo. No model submission or transcript for a quick entry.

@@ -150,12 +150,13 @@ export function LoginForm() {
           </Button>
 
           <Link
-            href="/demo"
+            href="/guide"
+            prefetch={false}
             className="flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 transition hover:border-emerald-200 hover:bg-emerald-100"
           >
             <span>
-              <span className="block">{t("beginnerDemo")}</span>
-              <span className="mt-0.5 block text-xs font-normal text-emerald-700">{t("beginnerDemoHint")}</span>
+              <span className="block">{t("firstSteps")}</span>
+              <span className="mt-0.5 block text-xs font-normal text-emerald-700">{t("firstStepsHint")}</span>
             </span>
             <ArrowUpRight className="h-4 w-4 shrink-0" />
           </Link>
