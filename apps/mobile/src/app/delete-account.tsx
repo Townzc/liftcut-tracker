@@ -44,9 +44,9 @@ function DeletionForm() {
         </Card>}
         {deletion.error && <Text accessibilityRole="alert" style={text}>{t(deletion.error === "receipt_expired" ? "deletionExpired" : deletion.error === "AUTH" || deletion.error === "reauthenticate" ? "deletionAuth" : "deletionUnknown")}</Text>}
         {access.canBegin && owner && email ? <Card>
-          <TextInput accessibilityLabel={t("deletionPassword")} placeholder={t("deletionPassword")} placeholderTextColor={c.muted} secureTextEntry autoCapitalize="none"
+          <TextInput testID="delete-password" accessibilityLabel={t("deletionPassword")} placeholder={t("deletionPassword")} placeholderTextColor={c.muted} secureTextEntry autoCapitalize="none"
             value={password} onChangeText={setPassword} editable={!deletion.busy} style={[text, { padding: 12, borderWidth: 1, borderColor: c.border, borderRadius: 12 }]} />
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }} disabled={deletion.busy} onPress={() => setConfirmed(v => !v)} style={{ paddingVertical: 12 }}>
+          <Pressable testID="delete-confirm" accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }} disabled={deletion.busy} onPress={() => setConfirmed(v => !v)} style={{ paddingVertical: 12 }}>
             <Text style={text}>{confirmed ? "☑" : "☐"} {t("deletionConfirm")}</Text>
           </Pressable>
           <Button label={t(deletion.busy ? "deletionBusy" : "deletionSubmit")} disabled={deletion.busy || !confirmed || !password} onPress={() => void begin()} />

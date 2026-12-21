@@ -1,13 +1,21 @@
 // Only for isolated simulators. No proxy, disk storage, SMTP or network clients.
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 
 const sub = "11111111-1111-4111-8111-111111111111";
 const user = { id: sub, email: "sim@example.invalid", aud: "authenticated", role: "authenticated" };
 const encoded = x => Buffer.from(JSON.stringify(x)).toString("base64url");
 const expires_at = Math.floor(Date.now() / 1000) + 3600;
-const token = encoded({ alg: "HS256", typ: "JWT" }) + "." + encoded({ sub, exp: expires_at }) + ".synthetic";
+const tokenFor = use => encoded({ alg: "HS256", typ: "JWT" }) + "." + encoded({ sub, exp: expires_at, use }) + ".synthetic";
+const token = tokenFor("app"), temporary = tokenFor("confirmation"), fresh = tokenFor("reauth");
+const code = "local-simulator-confirmation-code", receipt = "synthetic-deletion-receipt-for-one-simulator-only";
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const confirmed = { ...user, email_confirmed_at: new Date().toISOString() };
+const session = access_token => ({ access_token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at, user: confirmed });
+let challenge, callback, deletionId;
 const recipient = { id: "a".repeat(64), name: "DeepSeek", origin: "https://api.deepseek.com", model: "local-fixture" };
-const stats = { logins: 0, today: 0, created: 0, undone: 0, replies: 0, unexpected: 0 };
+const stats = { signups: 0, exchanges: 0, checked: 0, released: 0, logins: 0, today: 0, created: 0, undone: 0, replies: 0,
+  partial: 0, reauth: 0, verified: 0, closed: 0, deletions: 0, resumes: 0, signedOut: 0, unexpected: 0 };
 let refreshedAfterReply = false;
 let entry;
 
@@ -25,26 +33,75 @@ const server = createServer(async (req, res) => {
   try {
     if (method === "GET" && path === "/health") return json({ ready: true });
     if (method === "GET" && path === "/evidence") {
-      const ok = stats.logins === 1 && stats.today >= 2 && refreshedAfterReply &&
-        stats.created === 1 && stats.undone === 1 && stats.replies === 1 && !stats.unexpected;
+      const { today, resumes, unexpected, ...once } = stats;
+      const ok = today >= 3 && refreshedAfterReply && resumes === 2 && !unexpected && Object.values(once).every(n => n === 1);
       return json(stats, ok ? 200 : 409);
     }
     console.log(method, path, new Date().toISOString());
     const auth = req.headers.authorization;
-    if (method === "GET" && path === "/api/account/deletion") return json({ available: false });
+    const params = new URL(req.url, "http://127.0.0.1:55273").searchParams;
+    if (method === "GET" && path === "/callback" && callback) return json({ url: callback });
+    if (method === "GET" && path === "/api/account/deletion" && !auth) return json({ available: true });
     if (method === "GET" && path === "/api/ai/coach" && !auth) return json({ available: true, recipient });
-    if (method === "GET" && path === "/auth/v1/user" && auth === "Bearer " + token) return json(user);
+    if (method === "GET" && path === "/auth/v1/user") {
+      if (auth === "Bearer " + temporary && stats.exchanges && !stats.released) stats.checked++;
+      else if (auth === "Bearer " + fresh && stats.reauth && !stats.closed) stats.verified++;
+      else if (auth !== "Bearer " + token || !stats.logins || stats.signedOut) return fail();
+      return json(confirmed);
+    }
+    if (method === "POST" && path === "/auth/v1/logout" && params.get("scope") === "local") {
+      if (auth === "Bearer " + temporary && stats.checked) stats.released++;
+      else if (auth === "Bearer " + fresh && stats.verified) stats.closed++;
+      else if (auth === "Bearer " + token && stats.resumes === 2) stats.signedOut++;
+      else return fail();
+      res.writeHead(204); res.end(); return;
+    }
     let raw = "";
     for await (const chunk of req) {
       raw += chunk;
       if (raw.length > 32768) return fail();
     }
     const body = raw ? JSON.parse(raw) : {};
-    if (method === "POST" && path === "/auth/v1/token" && body.email === user.email && body.password === "fixture1234") {
-      stats.logins++;
-      return json({ access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at, user });
+    const credentials = body.email === user.email && body.password === "fixture1234";
+    if (method === "POST" && path === "/auth/v1/signup" && credentials && !stats.signups) {
+      const target = new URL(params.get("redirect_to")), attempt = target.searchParams.get("attempt");
+      if (!uuid.test(attempt) || target.href !== `https://www.liftcuttracker.com/auth/mobile-callback?attempt=${attempt}&lang=en`
+        || body.code_challenge_method !== "s256" || !/^[\w-]{43}$/.test(body.code_challenge)) return fail();
+      challenge = body.code_challenge;
+      // Only return a local scheme to the driver. Never navigate to or proxy the email destination.
+      callback = `liftcut://auth/callback?attempt=${attempt}&code=${code}&lang=en`;
+      stats.signups++;
+      return json(user);
     }
-    if (auth !== "Bearer " + token || req.headers["x-workout-owner"] !== sub) return fail();
+    if (method === "POST" && path === "/auth/v1/token") {
+      if (params.get("grant_type") === "pkce" && body.auth_code === code && challenge && !stats.exchanges &&
+        createHash("sha256").update(body.code_verifier).digest("base64url") === challenge) {
+        stats.exchanges++;
+        return json(session(temporary));
+      }
+      if (params.get("grant_type") !== "password" || !credentials || !stats.released) return fail();
+      if (!stats.logins) { stats.logins++; return json(session(token)); }
+      if (!stats.replies || stats.reauth) return fail();
+      stats.reauth++;
+      return json(session(fresh));
+    }
+    if (req.headers["x-workout-owner"] !== sub) return fail();
+    if (path === "/api/account/deletion") {
+      if (method === "POST" && auth === "Bearer " + fresh && stats.verified && !stats.closed &&
+          !deletionId && body.confirmed === true && uuid.test(body.requestId)) {
+        deletionId = body.requestId;
+        stats.deletions++;
+        return json({ status: "pending", requestId: deletionId, receipt }, 202);
+      }
+      if (method === "DELETE" && !auth && deletionId && stats.closed && req.headers["x-liftcut-deletion-receipt"] === "1" &&
+          body.receipt === receipt && Object.keys(body).length === 1) {
+        stats.resumes++;
+        if (stats.resumes === 1) return json({ error: "pending" }, 409);
+        return json({ status: "deleted", requestId: deletionId });
+      }
+      return fail();
+    }
+    if (auth !== "Bearer " + token || !stats.logins || deletionId) return fail();
     if (path === "/api/coach/history") return json({ items: [], next: null });
     if (method === "GET" && path === "/api/workout-sessions") {
       stats.today++;
@@ -66,6 +123,15 @@ const server = createServer(async (req, res) => {
       } else return fail();
       console.log("Confirmed synthetic", action);
       return json({ id, recordId: entry.id, action, createdAt });
+    }
+    if (method === "POST" && path === "/api/ai/coach" && stats.replies && body.recipient === recipient.id &&
+      body.consent === "coach-model-v2" && body.text.toLowerCase() === "wait" && id) {
+      stats.partial++;
+      res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+      res.write(JSON.stringify({ type: "text", text: "Partial reply" }) + "\n");
+      const timer = setTimeout(() => res.end(), 45000);
+      res.on("close", () => clearTimeout(timer));
+      return;
     }
     if (method === "POST" && path === "/api/ai/coach" && entry?.undo && body.recipient === recipient.id &&
       body.consent === "coach-model-v2" && body.text.toLowerCase() === "hello" && !body.history.length && id) {

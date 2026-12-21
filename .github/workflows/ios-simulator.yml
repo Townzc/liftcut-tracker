@@ -29,7 +29,7 @@ jobs:
     # paid larger runner or silently start this job after a visibility change.
     if: github.event.repository.private == false
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: apps/mobile
@@ -41,6 +41,8 @@ jobs:
       EXPO_PUBLIC_API_URL: http://127.0.0.1:55273
       EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:55273
       EXPO_PUBLIC_SUPABASE_ANON_KEY: simulator-only
+      EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP: "true"
+      EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION: "true"
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
@@ -89,9 +91,11 @@ jobs:
             > "$RUNNER_TEMP/ios-inventory.json"
           printf 'Unsigned simulator Release compiled. No physical iPhone or TestFlight.\nCommit: %s\n' \
             "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Exercise onboarding, quick log, undo and opt-in chat on iOS with synthetic data
+      - name: Exercise account, onboarding, quick log, undo, chat and recovery with local data
         working-directory: .
-        timeout-minutes: 20
+        # Covers simulator boot, one-use callbacks and five process launches.
+        # Individual checks still have their own much shorter deadlines.
+        timeout-minutes: 30
         run: bash scripts/rehearse-ios.sh
       - uses: actions/upload-artifact@v6
         if: always()
