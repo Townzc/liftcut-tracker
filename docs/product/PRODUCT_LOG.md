@@ -1,5 +1,12 @@
 # 产品日志
 
+## 2026-12-21 — Keep Send and draft actions clear on short screens
+
+- Reproduced overlapping navigation with larger text at 320 px. A short viewport also left the first input below the fold and hid part of the confirmation card.
+- On short screens, skip the welcome artwork and put navigation after the conversation. Keep the composer steady after a draft closes. Follow the latest action on resize only when the reader was already at the end.
+- Added a failing touch test for text size, viewport changes, hit targets and the input jump. The fix passed the test and 53 other focused browser cases. Repeated same-coordinate taps in Chromium and WebKit in four layouts produced one guest entry each without hitting the input or navigating.
+- Built Next, checked types and lint (two pre-existing research warnings) and passed 370 root tests. Browser viewport resizing does not test a real iOS keyboard. Repeat the flow in Safari and WeChat on a phone.
+
 ## 2026-12-21 — Verify the beta account boundary around Coach
 
 - A password login alone missed one-use email links, loss of the first deletion response and interrupted AI output.

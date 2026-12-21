@@ -296,4 +296,19 @@
   /* Home and account settings remain in the bottom navigation. */
   header[data-agent-page="true"] { display: none; }
   .coach-workspace[data-compact="true"] { --coach-chrome: 5.25rem; }
+  .coach-welcome { padding-block: .25rem; }
+}
+
+/* A short screen can occur in landscape or while typing. Keep navigation
+   after the conversation so it cannot cover the composer or a draft action. */
+@media (height < 33rem) {
+  .coach-welcome { display: none; }
+  .coach-workspace { gap: .5rem; }
+  /* Do not shift the input under a double tap as the draft closes. */
+  .coach-workspace[data-compact="true"] > [role="log"] { height: min(60dvh, 14rem); }
+  main:has(.coach-workspace) {
+    min-height: calc(100dvh - 73px - env(safe-area-inset-bottom));
+    padding-bottom: .75rem;
+  }
+  main:has(.coach-workspace) + nav { position: static; }
 }

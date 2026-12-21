@@ -59,6 +59,16 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
     if (element&&followStream.current) element.scrollTop = element.scrollHeight;
   }, [turns]);
   useEffect(() => {
+    const log = transcript.current;
+    if (!log || typeof ResizeObserver === "undefined") return;
+    // Keep the last action in view after rotation unless the user is reading older messages.
+    const observer = new ResizeObserver(() => {
+      if (followStream.current) log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
     const prompt = new URLSearchParams(window.location.search).get("prompt");
     void history.activate().catch(()=>{});
     const timer=window.setTimeout(()=>{if(prompt)setText(prompt.slice(0,400));},0); // URL text is only a draft.
@@ -273,7 +283,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
     <div className="flex items-center justify-between pt-1"><h1 className="text-lg font-medium">Agent</h1><div className="flex items-center gap-1">
       <CoachHistoryControls en={en} locked={locked} beforeChange={()=>{closeDraft();setPlanRun(null);setPlanRunId(undefined);setPanel(null);}}/>
     </div></div>
-    {!turns.length && <div className="grid flex-1 content-center py-6 text-center">
+    {!turns.length && <div className="coach-welcome grid flex-1 content-center py-6 text-center">
       <MessageCircle className="mx-auto mb-6 size-7" strokeWidth={1.4} />
       <h2 className="text-2xl font-medium tracking-tight sm:text-3xl">{en?"What's on your mind?":"今天想聊点什么？"}</h2>
     </div>}
@@ -323,7 +333,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         <Button key={e.id} variant={replace.exerciseId === e.id ? "default" : "outline"} disabled={locked} onClick={() => setReplace({...replace, exerciseId: e.id})}>{exerciseLabel(e.name, locale)}</Button>)}</div>
       {active.prescription.exercises.filter(e => e.id === replace.exerciseId).map(e => <ExerciseReplacement key={e.id} session={active} exercise={e} busy={locked} submit={submit} initiallyOpen />)}
     </div>}
-    <form className="space-y-1 rounded-[22px] border bg-muted/40 p-3" onSubmit={e => {e.preventDefault(); void send();}}>
+    <form className="space-y-1 rounded-[22px] border bg-muted/40 p-2 min-[23rem]:p-3" onSubmit={e => {e.preventDefault(); void send();}}>
       {active && <label className="flex items-center gap-2 text-xs text-muted-foreground" htmlFor="coach-exercise">{t("exercise")}
         <select id="coach-exercise" className="min-w-0 max-w-[55%] rounded-lg bg-background p-2 text-xs" value={chosen} disabled={locked} onChange={e => {closeDraft();setSelected(e.target.value);}}>
           <option value="">{ts("fromText")}</option>{active.prescription.exercises.map(e => <option key={e.id} value={e.id}>{exerciseLabel(e.name, locale)}</option>)}
@@ -333,7 +343,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
         onChange={e => setText(e.target.value)} placeholder={en?"Ask a question or log an entry":"问问题、记训练或饮食"} onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {e.preventDefault(); void send();}
         }} />
-      <div className="flex flex-wrap items-center gap-2"><Link href="/" className="flex min-h-11 items-center gap-1 px-1 text-xs text-muted-foreground"><Plus className="size-4" />{en?"Manual entry":"手动补录"}</Link>
+      <div className="flex flex-wrap items-center gap-1 min-[23rem]:gap-2"><Link href="/" className="flex min-h-11 items-center gap-1 px-1 text-xs text-muted-foreground"><Plus className="hidden size-4 min-[23rem]:block" />{en?"Manual entry":"手动补录"}</Link>
         {!modelEnabled&&<CoachConsent consent={consent} locked={locked}/>}
         {personal.guest&&modelEnabled&&guestQuota&&<span className="text-xs text-muted-foreground" data-testid="guest-quota">
           <span className="sr-only">{en?"Guest AI requests left today":"访客今日 AI 剩余次数"}</span> AI {guestQuota.remaining}/{guestQuota.limit}</span>}
