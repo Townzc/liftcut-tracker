@@ -21,7 +21,7 @@ export function CurrentPlanCard() {
   if (loading && !hasPlan) return <div className="mb-6 rounded-2xl border p-5 text-sm text-muted-foreground" role="status">{en ? "Loading your plan…" : "正在读取当前计划…"}</div>;
   if (error) return <div className="mb-6 rounded-2xl border p-5 text-sm"><p>{en ? "Your current plan could not be refreshed." : "暂时无法刷新当前计划."}</p><Button variant="ghost" onClick={() => void refresh()}>{en ? "Try again" : "重试"}</Button></div>;
   const createPlanLink = owner ? "/agent?prompt=" + encodeURIComponent(en ? "Help me create a training plan" : "帮我制定一个训练计划") : "/plan";
-  return <Link prefetch={true} href={hasPlan ? "/current-plan" : createPlanLink}
+  return <><Link prefetch={true} href={hasPlan ? "/current-plan" : createPlanLink}
     className="mb-6 block rounded-2xl border p-5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-6" data-testid="current-plan-card">
     <div className="flex items-center justify-between gap-4">
       <span className="flex items-center gap-2.5 text-sm font-medium"><Dumbbell className="size-4" aria-hidden="true" />{en ? "Current plan" : "当前计划"}</span>
@@ -38,5 +38,9 @@ export function CurrentPlanCard() {
     </> : <p className="mt-4 text-sm text-muted-foreground">
       {owner ? (en ? "Create a plan with Agent. It will appear here once confirmed." : "让 Agent 制定计划，确认后就会出现在这里.") : (en ? "Create or import a plan on this device" : "在本机创建或导入训练计划")}
     </p>}
-  </Link>;
+  </Link>
+    {!hasPlan && <Link href="/guide" prefetch={false} className="mb-2 flex min-h-11 items-center justify-between text-sm">
+      {en ? "Getting started · Try logging a set" : "新手教程 · 试着记一组"}<ChevronRight aria-hidden="true" className="size-4" />
+    </Link>}
+  </>;
 }

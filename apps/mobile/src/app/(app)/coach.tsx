@@ -8,6 +8,7 @@ import { getCalendars } from "expo-localization";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickCoach } from "@/components/quick-coach";
 import { DraftLines } from "@/components/sentence-entry";
@@ -45,7 +46,8 @@ function AccountCoach() {
   const history = useCoachHistory();
   const snapshot = useSyncExternalStore(history.subscribe, history.snapshot, history.serverSnapshot);
   const { id: conversationId, text, turns } = snapshot, { setText, setTurns } = history;
-  const [mode, setMode] = useState<"quick" | "chat" | null>(null);
+  const initial = useLocalSearchParams<{ mode?: string }>().mode;
+  const [mode, setMode] = useState<"quick" | "chat" | null>(initial === "quick" ? "quick" : null);
   const chat = mode ? mode === "chat" : !!(policy.consented || turns.length || text);
   const header = useHeaderHeight(), insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);

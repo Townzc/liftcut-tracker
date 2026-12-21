@@ -61,7 +61,8 @@ test("90-second demo: offline cold start, sync, one-sentence correction, review,
   await relay(page, sent);
   await page.route(/^http:\/\/localhost:3103\/api\//, route => net.down ? route.abort("internetdisconnected") : route.fallback());
   await signIn(page);
-  await page.getByRole("link", { name: "教练" }).click(); await page.getByRole("button", { name: "同意并开启" }).click(); await page.goBack();
+  await page.getByRole("link", { name: "教练" }).click(); await page.getByRole("button", { name: "AI 对话", exact: true }).click();
+  await page.getByRole("button", { name: "同意并开启" }).click(); await page.goBack();
   const recording = await record(page);
   await caption(page, "LiftCut 手机端 · 合成数据演示（教练回复来自脚本替身）", 6000);
   await page.getByRole("button", { name: "开始训练" }).click();

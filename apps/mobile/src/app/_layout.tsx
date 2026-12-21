@@ -20,14 +20,18 @@ function RootNavigator() {
   }, [waiting, deletion.error, deletion.records.size, blocked, session, router]);
   // Preserve the launch route while native storage is still reading, not yet failed.
   if (waiting) return null;
+  // Keep the explicit landing screen when public routes are added or sorted
+  // differently. Never divert a pending deletion to sign-in or the tutorial.
+  const deleting = !deletion.ready || !!deletion.error || blocked || (!session && deletion.records.size > 0);
   return <>
     <StatusBar style="auto" />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-      <Stack.Protected guard={deletion.ready && !!session && !blocked}><Stack.Screen name="(app)" /></Stack.Protected>
-      <Stack.Protected guard={deletion.ready && !session && deletion.records.size === 0}>
+      <Stack.Protected guard={!deleting && !!session} redirectTo={deleting ? "delete-account" : "sign-in"}><Stack.Screen name="(app)" /></Stack.Protected>
+      <Stack.Protected guard={!deleting && !session} redirectTo={deleting ? "delete-account" : "(app)"}>
         <Stack.Screen name="sign-in" /><Stack.Screen name="register" />
       </Stack.Protected>
-      <Stack.Protected guard={deletion.ready && !blocked && (!!session || deletion.records.size === 0)}>
+      <Stack.Protected guard={!deleting} redirectTo="delete-account">
+        <Stack.Screen name="guide" />
         <Stack.Screen name="auth/callback" options={{ gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Screen name="delete-account" />

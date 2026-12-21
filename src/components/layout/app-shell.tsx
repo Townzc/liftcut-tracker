@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode; todayEnabled?: boo
   const pathname = usePathname(), locale = useLocale(), t = useTranslations("common");
   const { loading, profile, user, authMode } = useAuth();
   const router=useRouter();
-  const publicPage = ["/support", "/privacy", "/delete-account"].includes(pathname) || shellFreeRoutes.some(route => pathname.startsWith(route));
+  const publicPage = ["/support", "/privacy", "/guide", "/delete-account"].includes(pathname) || shellFreeRoutes.some(route => pathname.startsWith(route));
   const status = useSyncExternalStore(lifecycleSubscribe, () => user ? ownerLifecycle.status(user.id) : "active", () => "active");
   useEffect(() => { if (user && status !== "active" && !publicPage) router.replace("/delete-account"); }, [user, status, publicPage, router]);
   useEffect(()=>{

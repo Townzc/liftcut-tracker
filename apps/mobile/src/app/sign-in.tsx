@@ -44,6 +44,7 @@ export default function SignIn() {
           <RecoveryLink />
         </View>
       </>}
+      <Button label={t("guide")} variant="outline" disabled={busy} onPress={() => router.push("/guide")} />
       <View style={styles.links}><SupportLink /><PrivacyLink /></View>
     </ScrollView>
   </SafeAreaView>;

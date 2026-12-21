@@ -12,7 +12,7 @@ export function AppIntlProvider({ children }: { children: ReactNode }) {
   const path = usePathname();
   const requested = useSearchParams().get("lang");
   // Public hand-offs from the app should not change the browser's saved language.
-  const language = (path === "/register" || path === "/forgot-password") &&
+  const language = (path === "/register" || path === "/forgot-password" || path === "/guide") &&
     (requested === "zh-CN" || requested === "en") ? requested : preference;
 
   return (

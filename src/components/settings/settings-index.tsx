@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useLocale} from "next-intl";
-import {ChevronRight,Dumbbell,SlidersHorizontal,FileText,Info,NotebookPen} from "lucide-react";
+import {BookOpen,ChevronRight,Dumbbell,SlidersHorizontal,FileText,Info,NotebookPen} from "lucide-react";
 import {useAuth} from "@/components/auth/auth-provider";
 import {UserAvatar} from "@/components/shared/user-avatar";
 
@@ -14,6 +14,7 @@ export function SettingsIndex(){
     {href:"preferences",icon:SlidersHorizontal,title:en?"Appearance & language":"外观与语言"},
   ],[
     {href:"data",icon:FileText,title:en?"Your data":"数据管理",description:en?"PDF reports and backups":"PDF 报告与备份"},
+    {href:"/guide",icon:BookOpen,title:en?"Getting started":"新手教程"},
     {href:"about",icon:Info,title:en?"About LiftCut":"关于 LiftCut"},
   ]];
   return <div className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6" data-testid="settings-index">
@@ -22,7 +23,7 @@ export function SettingsIndex(){
       <UserAvatar displayName={name} email={user?.email} avatarUrl={profile?.avatarUrl} className="size-11 bg-background text-foreground" />
       <div className="min-w-0 flex-1"><p className="truncate text-base font-medium">{name}</p><p className="mt-1 text-xs text-muted-foreground">{en?"Account & profile":"账号与个人资料"}</p></div><ChevronRight className="size-5 text-muted-foreground"/>
     </Link>
-    {groups.map((group,i)=><div key={i} className="overflow-hidden rounded-2xl bg-muted/35 px-4">{group.map(({href,icon:Icon,title,description},j)=><Link key={href} href={`/settings/${href}`} prefetch className={`flex min-h-14 items-center gap-4 py-3 transition-colors hover:text-muted-foreground ${j?"border-t border-border/60":""}`}>
+    {groups.map((group,i)=><div key={i} className="overflow-hidden rounded-2xl bg-muted/35 px-4">{group.map(({href,icon:Icon,title,description},j)=><Link key={href} href={href === "/guide" ? href : `/settings/${href}`} prefetch className={`flex min-h-14 items-center gap-4 py-3 transition-colors hover:text-muted-foreground ${j?"border-t border-border/60":""}`}>
       <span className="flex w-6 shrink-0 items-center justify-center"><Icon className="size-5" strokeWidth={1.6}/></span>
       <span className="min-w-0 flex-1"><span className="block text-sm font-medium sm:text-base">{title}</span>{description && <span className="mt-1 block text-xs text-muted-foreground">{description}</span>}</span><ChevronRight className="size-4 text-muted-foreground"/>
     </Link>)}</div>)}
