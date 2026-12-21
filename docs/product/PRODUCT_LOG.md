@@ -1,5 +1,12 @@
 # 产品日志
 
+## 2026-12-21 — Keep the PDF date range readable in dark mode
+
+- Mobile WebKit painted a light system dropdown behind pale text. Match native form controls to the active theme, use 44px date controls and stack fields when space runs out.
+- Verified the dark and light range menus, seven-day selection, missing and reversed dates and a one-day preview. At 320px the fields fit on separate lines.
+- Passed local production build, types, lint (two prior warnings) and 14 guest, support and export browser cases. Touch journeys with WeChat user agents in Chromium and WebKit produced one-page PDFs matching the selected date and one saved row. Missing values stayed unknown.
+- These are browser simulations. Recheck in real WeChat and Safari on mainland hardware after the production alias changes.
+
 ## 2026-12-21 — Keep Send and draft actions clear on short screens
 
 - Reproduced overlapping navigation with larger text at 320 px. A short viewport also left the first input below the fold and hid part of the confirmation card.

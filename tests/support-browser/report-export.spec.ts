@@ -60,6 +60,31 @@ test("guest previews selected records before PDF download and keeps undo history
   await expect(preview).not.toContainText(voidedMeal);
   await expect.poll(() => dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
   await page.screenshot({ path: "node_modules/.cache/support/report-preview.png", animations: "disabled" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const range = dialog.getByRole("combobox", { name: "日期范围" });
+  await expect(range).toHaveCSS("color-scheme", "dark");
+  await range.selectOption("7");
+  await expect(preview).toContainText(meal);
+  const savedDay = await preview.locator("tbody").getByText(/^\d{4}-\d{2}-\d{2}$/).first().innerText();
+  await range.selectOption("custom");
+  await expect(pdf).toBeDisabled();
+  const start = dialog.getByLabel("开始日期"), end = dialog.getByLabel("结束日期");
+  for (const input of [start, end]) {
+    await expect(input).toHaveCSS("color-scheme", "dark");
+    await input.fill(savedDay);
+  }
+  await expect(preview).toContainText(savedDay);
+  await expect(preview).toContainText(meal);
+  await expect(pdf).toBeEnabled();
+  await expect.poll(() => dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+  await page.screenshot({ path: "node_modules/.cache/support/report-dates-dark.png", animations: "disabled" });
+  await end.fill("2001-01-01");
+  await expect(dialog).toContainText("结束日期不能早于开始日期。");
+  await expect(pdf).toBeDisabled();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(range).toHaveCSS("color-scheme", "light");
+  await page.setViewportSize({ width: 390, height: 844 });
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(downloads).toEqual([]);
