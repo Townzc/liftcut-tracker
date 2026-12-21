@@ -231,6 +231,7 @@ test("a slow reply can be stopped without replaying it or losing new typing, the
     expect(posts).toHaveLength(1);
     await input.fill("换一条再试"); await button("发送").click();
     await expect(turns.last()).toContainText("请求太频繁");
+    await expect(turns.getByText(/AI 生成/)).toHaveCount(0);
     await expect(page.getByText(/STALE_LATE_REPLY|INTERNAL_DETAIL_MUST_STAY_PRIVATE/)).toHaveCount(0);
     await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-retry.png" });
     expect(JSON.parse(posts[1]).history).toEqual([]);
