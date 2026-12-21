@@ -5,6 +5,7 @@
 - People without plans could not find a saved set in the workout calendar. History now separates individual entries from confirmed workout volume.
 - The quick receipt links to a retryable account-scoped list. Undo requires confirmation and shares its receipt and original bytes between screens and across offline restart.
 - A 320 px browser journey verified three saved entries, a failed read, retry, cancel, offline double tap, restart, one compensating event and no chat POST in local PostgreSQL.
+- A cold-launch automation assertion timed out even though its failure screenshot showed both Synced and Open quick log. Check that the native Today screen is available first, keep both original waits and also require a fresh server read after chat.
 - Locally passed 370 root and 70 mobile tests, types, lint (two prior warnings), Next build and both native bundle exports.
 - Browsers passed 26 default mobile, 4 dual-gate, 9 beta Agent, 8 signup/recipient and 7 web cases. Opposite-flag cases excluded.
 - The list needs a connection to read fresh rows. No signed phone. Recheck after TestFlight installation and a real network change.
