@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-21 — Keep AI attribution with synced replies
+
+- The phone discarded the returned model name. Another client could show a generated answer without attribution.
+- Indicate incoming AI text and retain the completed response's model in the existing history field. A long name shortens visibly to fit older readers. No label for stopped or failed requests, and no inferred model for old turns.
+- Reproduced the missing badge and history length failure before the fix. A scripted provider and local PostgreSQL verified a failed upload, reload and retry. A second web context found the label without receiving the unsent draft or requesting a new reply.
+- Local checks passed 372 root and 74 mobile tests, both types and native JS exports, production build and lint (two existing research warnings).
+- Browser checks passed 29 normal mobile, 4 account opt-in, 11 beta Coach, 8 signup/recipient and 26 web cases. Opposite modes excluded. Also checked Chinese dark-mode touch at 320 and 375 px in the China time zone.
+- No paid model, physical phone or regulatory approval. Verify the label on a signed build and confirm filing and disclosure details separately.
+
 ## 2026-12-21 — Keep explicit reps per set when there is no active plan
 
 - A visitor could log the poster phrase but lost the draft when adding “3 组，每组 8 次”. Accept explicit per-set counts and completed Chinese phrasing without guessing from a bare total or creating a workout.

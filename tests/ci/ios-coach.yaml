@@ -123,6 +123,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Local response complete"
     timeout: 15000
+- assertVisible: "AI generated · local-fixture"
 - takeScreenshot: coach-reply
 - tapOn:
     id: "coach-input"
@@ -131,11 +132,13 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Partial reply"
     timeout: 15000
+- assertVisible: "^AI generated$"
 - tapOn:
     text: "Stop"
     enabled: true
 - assertVisible: "Stopped receiving this reply.*"
 - assertNotVisible: "Partial reply"
+- assertNotVisible: "^AI generated$"
 - takeScreenshot: coach-stopped
 - launchApp:
     permissions:

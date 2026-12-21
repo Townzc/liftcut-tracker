@@ -20,6 +20,15 @@ test("history contains no executable proof, copied sources or provisional output
   const restored=restoredCoachTurn(saved);assert.equal(restored.interrupted,true);assert.deepEqual(conversationHistory([restored]),[]);
   assert.equal(conversationHistory(Array.from({length:10},(_,i)=>turn(String(i)))).length,12);
 });
+test("saved replies keep their generating model within the reader limit without adding it to model context",()=>{
+  const source={...turn(),model:"liftcut-coach"};
+  assert.equal(restoredCoachTurn(savedCoachTurn(source)).model,source.model);
+  assert.deepEqual(conversationHistory([source]),conversationHistory([turn()]));
+  assert.equal(savedCoachTurn(turn()).model,undefined);
+  const long="m".repeat(120);
+  assert.equal(savedCoachTurn({...source,model:long}).model,long);
+  assert.equal(savedCoachTurn({...source,model:long+"-extra"}).model,"m".repeat(119)+"…");
+});
 test("small chat shortcut only accepts complete isolated greetings and capability questions",()=>{
   for(const text of ["你好！"," Hello. ","你能做什么？"])assert.equal(simpleCoachChat(text,[]),true);
   for(const text of ["你好，看看我的体重","谢谢，保存吧","那昨天呢","我该怎么练","介绍一下我上周训练"])assert.equal(simpleCoachChat(text,[]),false);

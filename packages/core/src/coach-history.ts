@@ -24,7 +24,10 @@ export const conversationPageSchema=z.object({items:z.array(historyItemSchema),n
 
 /** History stores prose, never executable drafts, signed proofs or copied record rows. */
 export function savedCoachTurn(turn:CoachTurn):SavedCoachTurn{
-  const {id,text,at,reply,reason,model,pending,interrupted}=turn;
+  const {id,text,at,reply,reason,pending,interrupted}=turn;
+  // Recipient identifiers allow 200 printable ASCII characters. Keep the existing
+  // 120-character history contract so an older phone can still open this chat.
+  const model=turn.model && turn.model.length>120 ? turn.model.slice(0,119)+"…" : turn.model;
   const lines:string[]=[];let remaining=14000,shortened=false;
   // Rule-mode progress can contain hundreds of actual sets. Keep the live reply
   // intact; bound only the stored copy and explicitly mark a shortened snapshot.

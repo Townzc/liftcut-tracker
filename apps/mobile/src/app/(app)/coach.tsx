@@ -92,7 +92,7 @@ function AccountCoach() {
         finally { signal.removeEventListener("abort", stop); }
       });
       if (abort.signal.aborted) throw Error("CANCELLED");
-      update(id, { pending: false, live: undefined, lines: [reply.message], sources: reply.sources, proposal: reply.proposal,
+      update(id, { pending: false, live: undefined, lines: [reply.message], model: reply.model, sources: reply.sources, proposal: reply.proposal,
         reply: reply.proposal?.kind === "workout" || reply.proposal?.kind === "workoutReview" ? "draft" : reply.proposal?.kind === "personal" ? "personal" : "data" });
     } catch (error) {
       const api = error instanceof ApiError ? error : null;
@@ -173,6 +173,8 @@ function AccountCoach() {
           : saved === "pending" ? "coachQueued" : turn.reply === "personalQueued" ? "personalUnknown" : "coachReceiptUnknown";
         return <View key={turn.id} testID="coach-turn" aria-busy={!!turn.pending} style={styles.gap}>
         <Text style={[text_, styles.user, { backgroundColor: c.card }]}>{turn.text}</Text>
+        {!turn.interrupted && (turn.model || (turn.pending && turn.live)) ?
+          <Text style={[muted, styles.origin]}>{t("coachGenerated")}{turn.model ? ` · ${turn.model}` : ""}</Text> : null}
         <Text style={text_}>{turn.interrupted
           ? t(turn.reason === "STOPPED" ? "coachStopped" : turn.reason === "TIMEOUT" ? "coachSlow"
             : turn.reason === "LIMIT" ? "coachLimited" : turn.reason === "AUTH" ? "coachAuth"
@@ -229,6 +231,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingVertical: 8, gap: 14 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   gap: { gap: 6 },
+  origin: { fontSize: 13, fontWeight: "500" },
   bold: { fontWeight: "600" },
   user: { alignSelf: "flex-end", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },
   composer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
