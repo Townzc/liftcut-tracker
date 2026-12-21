@@ -42,6 +42,12 @@ test("cross-domain queries need no workout, exclude voids, distinguish missing f
   assert.match(answerDataQuestion("what is my protein target",snapshot,[],null,true)!.lines.join(" "),/configured targets/);
   const now=new Date("2026-10-14T12:00:00"),record={id:"r",entry:{kind:"food" as const,date:"2026-10-14",foodName:"rice",mealType:"lunch" as const,calories:null,protein:10},source:"manual" as const,text:"",createdAt:now.toISOString(),undo:null};
   const lines=answerDataQuestion("今天吃了什么",snapshot,[record],null,false,now)!.lines.join(" ");
+  const extra = { ...record, entry: parsePersonalEntry("深蹲 40 公斤，8 次", "2026-10-14", true)! };
+  const workout = answerDataQuestion("最近训练", snapshot, [extra], null, false, now)!.lines.join(" ");
+  assert.match(workout, /已保存 0 次结束的训练.*单独记录.*深蹲 · 40 kg · 8 次 · — 组 · RPE · —/);
+  assert.doesNotMatch(answerDataQuestion("昨天练了什么", snapshot, [extra], null, false, now)!.lines.join(" "), /深蹲/);
+  const voided = { ...extra, undo: { id: "x", createdAt: now.toISOString() } };
+  assert.doesNotMatch(answerDataQuestion("recent workouts", snapshot, [voided], null, true, now)!.lines.join(" "), /Squat|40 kg/);
   assert.match(lines,/— kcal/);assert.match(lines,/不能代表全天摄入/);assert.doesNotMatch(lines,/0 kcal/);
   assert.match(answerDataQuestion("今天吃了什么",snapshot,[{...record,undo:{id:"u",createdAt:now.toISOString()}}],null,false,now)!.lines.join(" "),/暂无饮食记录/);
   assert.deepEqual(snapshot,before);

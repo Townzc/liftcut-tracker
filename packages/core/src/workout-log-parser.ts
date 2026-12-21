@@ -97,7 +97,9 @@ export function parseWorkoutLog(input: string, c: ParseContext): ParseResult {
   const unknownLoad = /[,，]\s*(?:(?:重量|负重)(?:我)?(?:忘了|忘记了?|记不清了?|没记住|没记|不知道)|(?:忘了|没记|忘记了?)(?:重量|负重)|(?:i )?(?:forgot|didn['’]t record) (?:the |my )?(?:load|weight))$/.exec(text);
   if (unknownLoad) text = text.slice(0, unknownLoad.index).trim();
   let weight: number | null = null, unit: "kg" | "lb" | null = null;
-  const wm = /^(\d+(?:\.\d+)?)\s*(kg|公斤|千克|lbs?|磅)\s*(?:[x×*]\s*)?/.exec(text);
+  // Dictation often inserts a pause after the load. A comma is a separator
+  // here only before one explicitly labelled rep count, never a bare list.
+  const wm = /^(\d+(?:\.\d+)?)\s*(kg|公斤|千克|lbs?|磅)\s*(?:[x×*]\s*|,\s*(?=\d+\s*(?:次|个|reps?)$))?/.exec(text);
   if (wm && unknownLoad) return ask("not_unambiguous_actuals");
   if (wm) {weight=Number(wm[1]);unit=/^(lb|磅)/.test(wm[2])?"lb":"kg";text=text.slice(wm[0].length).trim();}
   const weightKg = weight === null ? null : Math.round(weight*(unit==="lb"?0.45359237:1)*1e6)/1e6;

@@ -6,7 +6,10 @@ import { sourceTopic } from "@/lib/display";
 import { randomUUID } from "expo-crypto";
 import { getCalendars } from "expo-localization";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { QuickCoach } from "@/components/quick-coach";
 import { DraftLines } from "@/components/sentence-entry";
 import { PersonalConflictCard } from "@/components/personal-conflict";
 import { CoachHistory } from "@/components/coach-history";
@@ -42,6 +45,9 @@ function AccountCoach() {
   const history = useCoachHistory();
   const snapshot = useSyncExternalStore(history.subscribe, history.snapshot, history.serverSnapshot);
   const { id: conversationId, text, turns } = snapshot, { setText, setTurns } = history;
+  const [mode, setMode] = useState<"quick" | "chat" | null>(null);
+  const chat = mode ? mode === "chat" : !!(policy.consented || turns.length || text);
+  const header = useHeaderHeight(), insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const flight = useRef(false), controller = useRef<AbortController | null>(null);
   useEffect(() => () => { controller.current?.abort(); }, []);
@@ -90,7 +96,21 @@ function AccountCoach() {
   }
 
   const text_ = { color: c.text }, muted = { color: c.muted };
-  return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+  return <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={header}>
+    <View style={[styles.switcher, { backgroundColor: c.card }]}>
+      {(["quick", "chat"] as const).map(value => {
+        const selected = (value === "chat") === chat;
+        return <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected }}
+          style={[styles.tab, selected && { backgroundColor: c.primary }]}
+          onPress={() => { Keyboard.dismiss(); setMode(value); }}>
+          <Text style={[styles.bold, { color: selected ? c.onPrimary : c.text }]}>{t(value === "chat" ? "chatMode" : "quickMode")}</Text>
+        </Pressable>;
+      })}
+    </View>
+    <View style={[styles.fill, { display: chat ? "none" : "flex", paddingBottom: insets.bottom }]}>
+      <QuickCoach onFocus={() => setMode("quick")} />
+    </View>
+    {chat && <>
     <CoachHistory history={history} state={snapshot} busy={busy} closeDrafts={() => setTurns(ts => ts.map(x => x.reply === "draft" || x.reply === "personal" ? { ...x, reply: "closed" } : x))} />
     <ScrollView ref={scroll} contentContainerStyle={styles.content} onContentSizeChange={() => scroll.current?.scrollToEnd()} keyboardShouldPersistTaps="handled">
       {!policy.consented && <Card>
@@ -131,20 +151,28 @@ function AccountCoach() {
       {personal && records?.conflict && <PersonalConflictCard key={records.conflict.id} queue={personal} item={records.conflict} disabled={busy} />}
       {notice && <Text accessibilityRole="alert" style={text_}>{t("localConflict")}</Text>}
     </ScrollView>
-    <View style={[styles.composer, { borderColor: c.border }]}>
-      <TextInput style={[styles.input, { color: c.text, borderColor: c.border }]} editable={snapshot.ready && !snapshot.loading} value={text} onChangeText={setText} maxLength={400} multiline
+    <View style={[styles.composer, { borderColor: c.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={styles.row}>
+      <TextInput style={[styles.input, { color: c.text, borderColor: c.border }]} onFocus={() => setMode("chat")} editable={snapshot.ready && !snapshot.loading} value={text} onChangeText={setText} maxLength={400} multiline
         accessibilityLabel={t("coachInput")} placeholder={t("coachInput")} placeholderTextColor={c.muted} />
       <Button label={t("coachSend")} disabled={!policy.consented || !snapshot.ready || busy || snapshot.loading || !text.trim()} onPress={() => void send()} />
-      {policy.consented && <Button variant="outline" label={t("coachRevoke")} disabled={busy} onPress={() => void policy.controller.change(false)} />}
+      </View>
+      {policy.consented && <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
+        style={styles.revoke} onPress={() => void policy.controller.change(false)}><Text style={muted}>{t("coachRevoke")}</Text></Pressable>}
     </View>
+    </>}
   </KeyboardAvoidingView>;
 }
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  switcher: { marginHorizontal: 16, marginVertical: 6, padding: 3, borderRadius: 24, flexDirection: "row" },
+  tab: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 22 },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  revoke: { alignSelf: "center", minHeight: 44, justifyContent: "center" },
   content: { padding: 16, gap: 16 },
   gap: { gap: 6 },
   bold: { fontWeight: "600" },
   user: { alignSelf: "flex-end", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },
   composer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
-  input: { borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 16, minHeight: 48 },
+  input: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 16, minHeight: 48, maxHeight: 110 },
 });

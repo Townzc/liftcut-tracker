@@ -33,7 +33,8 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   await signIn(page); await page.getByRole("button", { name: "开始训练" }).click();
   await expect(page.getByText("进行中的训练 · 连续对话验收")).toBeVisible();
   await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
-  await page.getByRole("link", { name: "教练" }).click(); await page.getByRole("button", { name: "同意并开启" }).click();
+  await page.getByRole("link", { name: "教练" }).click();
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click(); await page.getByRole("button", { name: "同意并开启" }).click();
   const turns = page.getByTestId("coach-turn"), input = page.getByLabel("发给训练助手");
   const rows = async () => (await db.query(`select l.id,l.revision,l.status,l.reps,l.weight_kg::float as weight from set_logs l
     join workout_sessions s on s.id=l.session_id where s.training_plan_id=$1 order by set_index`, [plan])).rows;

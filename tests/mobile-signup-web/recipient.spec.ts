@@ -30,6 +30,7 @@ for (const locale of ["zh-CN", "en"] as const) test(`${locale} recipient renewal
     return route.fulfill({ status: 503, headers, json: {} });
   });
   await page.goto("/coach");
+  await page.getByRole("button", { name: zh ? "AI 对话" : "AI chat", exact: true }).click();
   const enable = page.getByRole("button", { name: zh ? "同意并开启" : "Agree and turn on", exact: true });
   const send = page.getByRole("button", { name: zh ? "发送" : "Send", exact: true });
   await expect(page.getByTestId("ai-recipient")).toContainText("api.deepseek.com");

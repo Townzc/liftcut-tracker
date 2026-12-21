@@ -13,6 +13,6 @@ export function localCoachReply(input:string,signedIn:boolean,en:boolean):string
     (en?"Guest records stay in this browser only. Private browsing or clearing site data can erase them; sign in for cloud storage.":"访客记录只在当前浏览器. 无痕浏览结束或清除网站数据可能丢失，长期保存请登录同步.")];
   if(/训练|卧推|深蹲|硬拉|\d+\s*(?:次|组)|workout|\breps?\b/i.test(input))return [signedIn?
     (en?"To record workout sets, say ‘start workout’, then choose and confirm a session.":"记录训练组前，先说「开始训练」，选择并确认本次训练."):
-    (en?"Sign in to start and record a workout. You can still ask about records saved in this browser.":"登录后可以开始并记录本次训练. 现在可以查询这个浏览器里已保存的数据."),mode];
+    (en?"For a separate entry, try “Squat 40 kg x 8 reps”. Ask “recent workouts” to find it. Sign in for planned sessions.":"单独记一组可以说「深蹲 40 公斤，8 次」。输入「最近训练」就能找到。按计划开始训练需要登录。"),mode];
   return [en?"I couldn't match that request in data mode. Try ‘recent weight’ or a date such as ‘2026-08-16 weight’. A workout is not required to query measurements or meals.":"数据模式还不能理解这句话. 可以试试「最近体重」或「2026-08-16 的体重是多少」；查身体和饮食数据不需要开始训练.",mode];
 }

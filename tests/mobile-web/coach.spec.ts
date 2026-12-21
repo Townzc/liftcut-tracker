@@ -28,6 +28,7 @@ test("the phone chat asks consent, streams a reply and saves a workout draft onl
   await page.getByRole("button", { name: "开始训练" }).click();
   await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible(); await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
   await page.getByRole("link", { name: "教练" }).click();
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   // The consent list is the same allowlist the server filters with.
   await expect(page.getByTestId("coach-data-category")).toHaveCount(MODEL_DATA.length);
   await page.getByRole("button", { name: "同意并开启" }).click();
@@ -61,7 +62,8 @@ test("a body entry drafted in the phone chat is saved once, after confirmation, 
   const entries = async () => (await db.query("select id,request from personal_record_events where user_id=$1 and request->>'source'='conversation'", [user])).rows;
   const before = (await entries()).map(r => r.id);
   try {
-    await signIn(page); await page.getByRole("link", { name: "教练" }).click(); await page.getByRole("button", { name: "同意并开启" }).click();
+    await signIn(page); await page.getByRole("link", { name: "教练" }).click();
+    await page.getByRole("button", { name: "AI 对话", exact: true }).click(); await page.getByRole("button", { name: "同意并开启" }).click();
     await page.getByLabel("发给训练助手").fill("昨天早上秤了一下，是七十二点五公斤，帮我补上吧"); await page.getByRole("button", { name: "发送", exact: true }).click();
     const turn = page.getByTestId("coach-turn").last();
     await expect(turn).toContainText("体重 · 72.5 kg"); await expect(turn).toContainText("腰围 · — cm");
@@ -109,6 +111,7 @@ test("a rejected body draft survives restart, needs explicit removal, and the ne
     await signIn(page);
     const coach = page.getByRole("link", { name: "教练" });
     await coach.click();
+    await page.getByRole("button", { name: "AI 对话", exact: true }).click();
     await page.getByRole("button", { name: "同意并开启" }).click();
     const turn = page.getByTestId("coach-turn").last();
     const submit = async () => {
@@ -149,4 +152,35 @@ test("a rejected body draft survives restart, needs explicit removal, and the ne
     await page.unrouteAll({ behavior: "wait" });
     await db.query("delete from personal_record_events where user_id=$1 and id=any($2)", [user, attempts.map(body => JSON.parse(body).id)]);
   }
+});
+
+test("a quick draft in an active workout uses the shared set queue with an undo receipt", async ({ page }) => {
+  const sent: Sent[] = [], writes: string[] = [];
+  await db.query("delete from workout_sessions where user_id=$1 and training_plan_id=$2", [user, plan]);
+  await relay(page, sent);
+  page.on("request", req => { if (req.method() === "POST") writes.push(new URL(req.url()).pathname); });
+  await signIn(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("开始训练").click();
+  await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible();
+  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await page.getByRole("link", { name: "教练" }).click();
+  const input = page.getByLabel("快速记录内容");
+  await input.fill("深蹲 40 公斤，8 次");
+  await button("预览记录").click();
+  await expect(page.getByText("第 1 组: 40 kg × 8 次 · RPE —")).toBeVisible();
+  const logs = async () => (await db.query(`select l.reps,l.weight_kg,l.rpe from set_logs l join workout_sessions s on s.id=l.session_id
+    where s.training_plan_id=$1 and l.status='done'`, [plan])).rows;
+  expect(await logs()).toEqual([]);
+  await button("确认记录").dblclick();
+  await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+  expect(await logs()).toEqual([{ reps: 8, weight_kg: "40", rpe: null }]);
+  await page.goBack();
+  await expect(page.getByText("已完成 1 / 3 组")).toBeVisible();
+  await button("撤销这句话").click();
+  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect.poll(logs).toEqual([]);
+  expect(writes).not.toContain("/api/ai/coach");
+  expect(writes).not.toContain("/api/personal-records");
+  expectBearerOnly(sent);
 });

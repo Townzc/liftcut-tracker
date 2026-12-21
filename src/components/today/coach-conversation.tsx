@@ -100,7 +100,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
     let reply: Reply = "failed", lines: string[] | undefined, reason: string | undefined, model:string|undefined,sources:CoachSource[]|undefined;
     try {
       const anchorDate=toDateString(new Date());
-      const entry=parsePersonalEntry(input,anchorDate);
+      const entry=parsePersonalEntry(input,anchorDate,!active && !modelEnabled);
       const localIntent=coachIntent(input,active,exerciseId||undefined);
       const receiptsRequest=/^(?:查看|显示|看看)?(?:我的|训练)?(?:回执|修改记录)[。.!?？]*$|^receipts$/i.test(input.trim());
       const localAction=receiptsRequest||localIntent.kind==="replace";
@@ -174,14 +174,14 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
             const [bundle, records] = await Promise.all([
               fetchUserDataBundle(owner,{strict:true}),
               (async():Promise<PersonalRecord[]> => {
-                if (answer.topic !== "body" && answer.topic !== "food") return [];
+                if (answer.topic === "plan") return [];
                 const response=await fetch("/api/personal-records",{headers:{"X-Workout-Owner":owner},cache:"no-store",signal:AbortSignal.timeout(15000)});
                 if (!response.ok) throw new Error("history_unavailable");
                 return response.json();
               })(),
             ]);
             lines=answerDataQuestion(input,bundle.snapshot,records,active,en,new Date(),owner)!.lines;
-            if ((answer.topic === "workout" && pendingCount) || ((answer.topic === "body" || answer.topic === "food") && personal.pending.length))
+            if ((answer.topic === "workout" && pendingCount) || (answer.topic !== "plan" && personal.pending.length))
               lines=[en?"Some entries are waiting to sync; they may not be included in this saved history.":"部分记录正在等待同步，可能尚未计入以下已保存历史。",...lines];
           } catch {
             lines=[en?"Your full history could not be read. Connect and try again; a failed read does not mean you have no records.":"暂时无法读取完整记录，请联网后重试。读取失败不代表没有记录。"];
