@@ -167,6 +167,33 @@ test("lost response survives page close and two tabs claim just one immutable re
   await synced(a);await synced(b);expect(sent).toEqual([body]);
   const counts=(await db.query("select count(*)::int as n from workout_session_events where session_id=$1 and type='recorded'",[saved.confirmed!.session!.id])).rows[0];expect(counts.n).toBe(1);
 });
+test("closing a tab after a commit but before its response preserves this set and the next one in order",async({page,context})=>{
+  test.setTimeout(75000);
+  await start(page);
+  let committed=false;
+  await page.route("**/api/workout-sessions?action=set",async route=>{
+    expect((await route.fetch()).status()).toBe(200);
+    // The browser closes with the request still outstanding. No abort response
+    // or synthetic lease is injected into the client.
+    committed=true;await page.waitForEvent("close");
+  },{times:1});
+  await tap(page,1,"10");await expect.poll(()=>committed).toBe(true);
+  const original=await snapshot(page);expect(original.lease?.itemId).toBe(original.items[0].id);
+  await page.close();
+  const next=await context.newPage(),sent:{at:number;body:string|null}[]=[];
+  next.on("request",r=>{if(r.method()==="POST"&&r.url().endsWith("/api/workout-sessions?action=set"))sent.push({at:Date.now(),body:r.postData()});});
+  await next.goto("/today");await expect(next.getByTestId("outbox-status")).toHaveText("待同步 1 条");
+  await tap(next,2,"7");await expect(next.getByTestId("outbox-status")).toHaveText("待同步 2 条");
+  const queued=await snapshot(next);expect(queued.items[0].bodyJson).toBe(original.items[0].bodyJson);
+  expect(sent).toEqual([]);
+  await expect(next.getByTestId("outbox-status")).toHaveText("已同步",{timeout:52000});
+  expect(sent.map(s=>s.body)).toEqual(queued.items.map(i=>i.bodyJson));
+  expect(sent[0].at).toBeGreaterThanOrEqual(original.lease!.until);
+  const session=original.confirmed!.session!.id;
+  expect((await db.query("select reps from set_logs where session_id=$1 order by set_index",[session])).rows).toEqual([{reps:10},{reps:7}]);
+  expect((await db.query("select sequence from workout_session_events where session_id=$1 and type='recorded'",[session])).rowCount).toBe(2);
+});
+
 test("newer cloud revision pauses the whole tail until explicit reviewed discard",async({page,context})=>{
   await start(page);await tap(page,1);await synced(page);const state=await snapshot(page),s=state.confirmed!.session!.sets[0];
   await context.setOffline(true);const row=page.getByTestId(`set-${exercise}-1`);

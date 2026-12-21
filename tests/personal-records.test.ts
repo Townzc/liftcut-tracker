@@ -44,7 +44,16 @@ test("cross-domain queries need no workout, exclude voids, distinguish missing f
   const lines=answerDataQuestion("今天吃了什么",snapshot,[record],null,false,now)!.lines.join(" ");
   const extra = { ...record, entry: parsePersonalEntry("深蹲 40 公斤，8 次", "2026-10-14", true)! };
   const workout = answerDataQuestion("最近训练", snapshot, [extra], null, false, now)!.lines.join(" ");
-  assert.match(workout, /已保存 0 次结束的训练.*单独记录.*深蹲 · 40 kg · 8 次 · — 组 · RPE · —/);
+  assert.match(workout, /^已保存 1 条单独记录，不计入训练场次。.*深蹲 · 40 kg · 8 次 · — 组 · RPE · —/);
+  assert.doesNotMatch(workout, /0 次结束的训练|仅显示最近 7 条/);
+  const count = answerDataQuestion("最近完成了几次训练", snapshot, [extra], null, false, now)!.lines.join(" ");
+  assert.match(count, /已保存 0 次结束的训练.*1 条单独记录.*深蹲 · 40 kg/);
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...extra, id: String(i) }));
+  const recent = answerDataQuestion("recent workouts", snapshot, many, null, true, now)!.lines;
+  assert.match(recent[0], /9 separate entries outside workout totals. Showing the latest 7/);
+  assert.equal(recent.filter(line => line.includes("40 kg")).length, 7);
+  assert.match(answerDataQuestion("how many workouts this week", snapshot, [extra], null, true, now)!.lines.join(" "),
+    /0 completed sessions.*1 separate entry/);
   assert.doesNotMatch(answerDataQuestion("昨天练了什么", snapshot, [extra], null, false, now)!.lines.join(" "), /深蹲/);
   const voided = { ...extra, undo: { id: "x", createdAt: now.toISOString() } };
   assert.doesNotMatch(answerDataQuestion("recent workouts", snapshot, [voided], null, true, now)!.lines.join(" "), /Squat|40 kg/);

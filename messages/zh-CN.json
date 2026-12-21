@@ -773,6 +773,7 @@
       "seconds": "{seconds} 秒"
     },
     "outbox": {
+      "saving": "正在保存到本机…",
       "synced": "已同步",
       "pending": "待同步 {count} 条",
       "failed": "同步失败 · 待同步 {count} 条",

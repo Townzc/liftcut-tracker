@@ -49,8 +49,17 @@ export function answerDataQuestion(input: string, snapshot: Pick<AppDataSnapshot
     const separate = active.filter(r => r.entry.kind === "exercise" && inRange(r.entry.date))
       .sort((a,b) => b.entry.date.localeCompare(a.entry.date) || b.createdAt.localeCompare(a.createdAt));
     if (separate.length) {
-      lines.push(en ? "Separate entries (up to 7 most recent, outside sessions)" : "单独记录（最多显示最近 7 条，不计入训练场次）");
+      const n = separate.length;
+      lines.push(en
+        ? `${n} separate ${n === 1 ? "entry" : "entries"} outside workout totals.${n > 7 ? " Showing the latest 7." : ""}`
+        : `已保存 ${n} 条单独记录，不计入训练场次。${n > 7 ? "仅显示最近 7 条。" : ""}`);
       lines.push(...separate.slice(0,7).map(r => [r.entry.date, ...entryLines(r.entry, en)].join(" · ")));
+      // An empty sessions table is expected for a first quick log. Only lead
+      // with the zero count if the person specifically asked about sessions.
+      const asksCount = /几次|多少次|几场|多少场|场次|how many (?:training )?(?:sessions|workouts)/.test(text);
+      if (!logs.length && !asksCount && !(period.kind === "none" && session?.status === "active")) {
+        return { topic: "workout", lines: [...rangeLines, ...lines, stamp] };
+      }
     }
     if(period.kind==="none"&&session?.status === "active" && !logs.some(r=>r.id===session.id))lines.unshift(`${en?"Current session":"本次训练"} · ${session.sets.filter(s=>s.status==="done").length} ${en?"sets; may include pending sync":"组，可能含待同步记录"}`);
     return {topic:"workout",lines:[...rangeLines,en?`${week?"This week":"Queried history"}: ${logs.filter(r=>r.completed).length} completed sessions in saved history.`:`${week?"本周":"查询范围内"}已保存 ${logs.filter(r=>r.completed).length} 次结束的训练。`,...lines,stamp]};

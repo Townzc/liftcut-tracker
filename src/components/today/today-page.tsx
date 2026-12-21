@@ -98,7 +98,8 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
   const {owner:syncOwner,state,client,error,setError,activate}=useWorkoutSync();
   const [remote,setRemote]=useState<{data:TodayData;revision:number} | null>(null);
   const [dayId, setDayId] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<"save" | "refresh" | null>(null);
+  const busy = activity !== null;
   const personal = usePersonalRecords();
   const inFlight = useRef(false);
   const selectedWeek = useTrackerStore(s => s.selectedWeek), selectedDay = useTrackerStore(s => s.selectedDay);
@@ -109,25 +110,25 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
   const locked=busy || !state || error==="STORAGE" || error==="AUTH" || projection.error || head?.status==="conflict" || head?.status==="auth";
   async function recover() {
     if (inFlight.current) return;
-    inFlight.current = true; setBusy(true);
+    inFlight.current = true; setActivity("refresh");
     try {
       if(head?.status==="conflict")setRemote(await client.current!.remoteForConflict());
       else {setError("");await client.current!.refresh();}
     }
     catch { setError("LOAD_FAILED"); }
-    finally { setBusy(false); inFlight.current = false; }
+    finally { setActivity(null); inFlight.current = false; }
   }
   async function retry() {
     try {setError("");await client.current!.retry();} catch {setError("STORAGE");}
   }
   async function submit(p: Pending) {
     if (inFlight.current || !state || locked) return false;
-    inFlight.current = true; setBusy(true); setError("");
+    inFlight.current = true; setActivity("save"); setError("");
     try {
       await client.current!.enqueue(p,state.revision,state);
       return true; // Means durably queued; the UI labels it pending until acknowledged.
     } catch(e) {setError(e instanceof Error && e.message==="LOCAL_CONFLICT"?"LOCAL_CONFLICT":"STORAGE");return false;}
-    finally { setBusy(false); inFlight.current = false; }
+    finally { setActivity(null); inFlight.current = false; }
   }
   const session = data?.session;
   const rest = useRestTimer();
@@ -151,7 +152,8 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
     {!conversation&&<div className="flex items-center justify-between gap-4 pt-4"><div><h1 className="text-xl font-medium">{t("title")}</h1><p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p></div>
       <Link className="inline-block py-3 text-xs text-muted-foreground underline underline-offset-4" href="/agent">{tc("goCoach")}</Link></div>}
     <div className={conversation?(issue||count?"flex items-center justify-between gap-2 text-xs text-muted-foreground":"sr-only"):"space-y-2 rounded-xl border p-3 text-sm"}>
-      <p role="status" data-testid="outbox-status">{t(issue?"outbox.failed":count?"outbox.pending":data?"outbox.synced":"loading",{count})}</p>
+      <p role="status" data-testid="outbox-status">{t(issue ? "outbox.failed" : count ? "outbox.pending"
+        : activity === "save" ? "outbox.saving" : data ? "outbox.synced" : "loading", {count})}</p>
       {!conversation && <p className="text-xs text-muted-foreground">{t("outbox.hint")}</p>}
       {!!count && <Button variant="outline" disabled={busy || head?.status==="conflict"} onClick={()=>void retry()}>{t("retry")}</Button>}
     </div>

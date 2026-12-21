@@ -114,15 +114,39 @@ test("query after ending reads committed history while the background cache refr
 
 test("a draft becomes stale after another page records; lost confirmation response survives page switching",async({page,context})=>{
   await start(page);await send(page,"杠铃卧推 8 次");const second=await context.newPage();await second.goto("/today");await synced(second);
-  const row=second.getByTestId(`set-${bench}-1`);await row.getByLabel("次数",{exact:true}).fill("10");await row.getByRole("button",{name:"完成",exact:true}).click();await synced(second);
-  await expect(page.getByTestId("coach-draft")).toContainText("这份草稿不能确认");
-  await expect(page.getByTestId("coach-draft").getByRole("button",{name:"确认保存这句话",exact:true})).toBeDisabled();
+  // The pre-click "Synced" is not an acknowledgement. Hold the first response so
+  // the stale draft must be invalidated even before the server result is known.
+  const status=second.getByTestId("outbox-status");
+  const stages=await status.evaluateHandle(el=>{
+    const events:string[]=[];
+    new MutationObserver(()=>events.push(el.textContent??"")).observe(el,{childList:true,characterData:true,subtree:true});
+    return events;
+  });
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  await context.route("**/api/workout-sessions?action=set",async route=>{
+    const response=await route.fetch();await gate;await route.fulfill({response});
+  },{times:1});
+  try {
+    const row=second.getByTestId(`set-${bench}-1`);await row.getByLabel("次数",{exact:true}).fill("10");await row.getByRole("button",{name:"完成",exact:true}).click();
+    await expect(status).toHaveText("待同步 1 条");
+    expect(await stages.jsonValue()).toEqual(["正在保存到本机…","待同步 1 条"]);
+    await expect(page.getByTestId("outbox-status")).toHaveText("待同步 1 条");
+    await expect(page.getByTestId("coach-draft")).toContainText("这份草稿不能确认");
+    await expect(page.getByTestId("coach-draft").getByRole("button",{name:"确认保存这句话",exact:true})).toBeDisabled();
+  } finally {release();}
+  await synced(second);await synced(page);
+  expect((await state(page)).items).toHaveLength(0);
+  expect((await read(page)).session!.sets.map(s=>s.reps)).toEqual([10]);
   await send(page,"杠铃卧推 7 次");
   await page.route("**/api/workout-commands?action=apply",async route=>{expect((await route.fetch()).status()).toBe(200);await route.abort("connectionreset");},{times:1});
   // Close the second page so only this tab owns this particular retry attempt.
   await second.close();await confirm(page);await expect(page.getByRole("alert").filter({hasText:"本次保存结果尚未确认"})).toBeVisible();
-  const item=(await state(page)).items[0],turnCount=await page.getByTestId("coach-turn").count();await page.goto("/today");
+  const lost=await state(page);expect(lost.items.map(s=>[s.action,s.status])).toEqual([["apply","retry"]]);
+  const item=lost.items[0],turnCount=await page.getByTestId("coach-turn").count();await page.goto("/today");
+  const retry=page.waitForRequest(r=>r.method()==="POST"&&r.url().endsWith("/api/workout-commands?action=apply"));
   await page.getByRole("button",{name:"重试同一操作"}).click();await synced(page);
+  expect((await retry).postData()).toBe(item.bodyJson);
   expect((await read(page)).session!.sets.map(s=>s.reps)).toEqual([10,7]);
   expect((await db.query("select * from workout_commands where id=$1",[JSON.parse(item.bodyJson).id])).rowCount).toBe(1);
   await page.getByRole("link",{name:"和训练助手聊聊"}).click();await synced(page);

@@ -46,7 +46,10 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   await page.waitForURL(/\/coach$/);
   await page.reload(); // Restore directly into Agent, with no Home focus event.
   await page.getByRole("button", { name: "AI 对话", exact: true }).click();
-  await expect(page.getByRole("button", { name: "同意并开启" })).toBeVisible();
+  await expect(page.getByText(/暂时无法确认 AI 接收方/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "同意并开启" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "重新检查" })).toBeVisible();
   const retryState = await page.evaluate(owner => {
     const queue = JSON.parse(localStorage.getItem(`liftcut-outbox:${owner}`)!);
     const head = queue.items[0];
@@ -57,6 +60,9 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   // An API-only outage emits no device online event; retain the queue's maximum 60s backoff plus one timer tick.
   await expect.poll(stored, { timeout: 70000 }).toEqual([{ set_index: 1, reps: 5, status: "done" }, { set_index: 2, reps: 6, status: "done" }, { set_index: 3, reps: 7, status: "done" }]);
   await page.screenshot({ path: "node_modules/.cache/mobile-web/offline-auto-resume-agent.png" });
+  await page.getByRole("button", { name: "重新检查" }).click();
+  await expect(page.getByRole("button", { name: "同意并开启" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
   const sets = sent.filter(r => r.url.includes("action=set")).length;
   expect(sets).toBeGreaterThanOrEqual(3); // Retries resend the same bytes; the database still has exactly three.
   expectBearerOnly(sent); expect(errors).toEqual([]);
