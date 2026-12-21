@@ -14,7 +14,7 @@ GUARDS = {
     "sdks/hermes-engine/hermes-utils.rb": 'hermes_log("SHA1 not available from Maven for #{basename}. Skipping validation.", :info)\n      return true',
 }
 PINNED = {
-    "scripts/cocoapods/utils.rb": ("69dd4bb0e17fabe0a8f1c6fd783ecaed1058600327d5226fce003c7cbbc03652", 2),
+    "scripts/cocoapods/utils.rb": ("d165cdb2ceb3742864060977403322c15b1ee01d18a1e0dc54f3f769e9e54635", 2),
     "scripts/cocoapods/rncore.rb": ("1fdbf5adab2300af85e866591dbe02db955b191ab8e3040bf63ef42af4ab70c1", 3),
     "scripts/cocoapods/rndependencies.rb": ("9113ac2fc57f735a57e17efc2f9006c86db92bc082098ae911b1a6636ba16130", 3),
     "sdks/hermes-engine/hermes-utils.rb": ("aec8ee6cf5843aad5b3b47530b4c5fa87bc40e73ec11d819af6e3a9251150a18", 6),
@@ -51,7 +51,7 @@ def prepare(root, pinned=PINNED):
     root = Path(root).absolute()
     package = root / "package.json"
     regular(package)
-    require(json.loads(package.read_text(encoding="utf-8"))["version"] == "0.88.0")
+    require(json.loads(package.read_text(encoding="utf-8"))["version"] == "0.88.2")
     changes = []
     for name, (digest, count) in pinned.items():
         path = root / name

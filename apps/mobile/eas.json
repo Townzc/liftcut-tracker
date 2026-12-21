@@ -23,6 +23,15 @@
       "autoIncrement": false,
       "ios": { "simulator": true }
     },
+    "ios-testflight": {
+      "extends": "ios-store",
+      "ios": {
+        "env": {
+          "EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP": "true",
+          "EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION": "true"
+        }
+      }
+    },
     "ios-store": {
       "developmentClient": false,
       "distribution": "store",

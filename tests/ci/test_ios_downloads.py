@@ -20,7 +20,7 @@ class PreparationTests(unittest.TestCase):
     def test_all_sources_checked_before_writes_and_repeat_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "package.json").write_text(json.dumps({"version": "0.88.0"}))
+            (root / "package.json").write_text(json.dumps({"version": "0.88.2"}))
             before = b'`curl -sL "https://example.invalid/artifact.sha1"`\n'
             spec = {name: (hashlib.sha256(before).hexdigest(), 1) for name in ["one.rb", "two.rb"]}
             for name in spec:
