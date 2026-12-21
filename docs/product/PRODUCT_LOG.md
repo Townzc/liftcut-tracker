@@ -7,6 +7,7 @@
 - A loopback-only synthetic API requires exactly one sign-in, save, undo and streamed reply. The test includes cancelling a draft and explicit consent. Screenshots expire in three days.
 - Locally checked Bash, YAML, Node, lint, typechecks, 68 mobile tests, both Hermes bundles and both embedded fixture markers.
 - The same fixture passed a login-to-restart run in Chromium and WebKit. Native execution belongs to this PR's iOS job.
+- A separate main run failed before the browser suite with EADDRINUSE. Reserve both loopback fixture ports from automatic assignment on the disposable Linux runner. No occupied listener is reused and assertions stay intact.
 - No real login, external provider, EAS build, device signing or TestFlight. Recheck keyboard, email callbacks and network transitions on a signed iPhone.
 
 ## 2026-12-21 — Practice a first entry without touching real data
