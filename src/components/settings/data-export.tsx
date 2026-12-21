@@ -41,7 +41,7 @@ function ProgressPreview({ data, owner, onClose }: { data: Snapshot; owner: stri
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <label className="flex items-center gap-3">
           {en ? "Dates" : "日期范围"}
-          <select className="h-10 rounded-lg border bg-background px-2" value={range} onChange={e => setRange(e.target.value)}>
+          <select className="h-11 rounded-lg border bg-background px-2 text-base text-foreground sm:text-sm" value={range} onChange={e => setRange(e.target.value)}>
             <option value="all">{en ? "All dates" : "全部日期"}</option>
             <option value="7">{en ? "Last 7 days" : "最近 7 天"}</option>
             <option value="30">{en ? "Last 30 days" : "最近 30 天"}</option>
@@ -58,11 +58,11 @@ function ProgressPreview({ data, owner, onClose }: { data: Snapshot; owner: stri
           ))}
         </div>
       </div>
-      {range === "custom" && <div className="mt-2 grid grid-cols-2 gap-2">
+      {range === "custom" && <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2">
         {(["from", "to"] as const).map(key => (
           <label key={key} className="min-w-0 text-xs">
             {key === "from" ? (en ? "Start date" : "开始日期") : (en ? "End date" : "结束日期")}
-            <input type="date" className="mt-1 block h-10 w-full min-w-0 rounded-lg border bg-background px-1 text-sm" value={dates[key]}
+            <input type="date" className="mt-1 block h-11 w-full min-w-0 rounded-lg border bg-background px-2 text-base text-foreground sm:text-sm" value={dates[key]}
               onChange={e => setDates({ ...dates, [key]: e.target.value })} />
           </label>
         ))}

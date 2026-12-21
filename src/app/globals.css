@@ -186,6 +186,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #202020;
   --card: oklch(1 0 0);
@@ -224,6 +225,8 @@
 }
 
 .dark {
+  /* WebKit paints native menus and date pickers separately from their text. */
+  color-scheme: dark;
   --background: #212121;
   --foreground: #ececec;
   --card: #292929;
