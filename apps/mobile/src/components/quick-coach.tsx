@@ -1,6 +1,6 @@
 import type { CoachProposal } from "@liftcut/core/coach-contract";
 import { exerciseLabel } from "@liftcut/core/exercise-display";
-import { entryLines, parsePersonalEntry } from "@liftcut/core/personal-records";
+import { entryLines, needsPerSetReps, parsePersonalEntry } from "@liftcut/core/personal-records";
 import { localDateAt } from "@liftcut/core/today";
 import { operationBody, projectOutbox } from "@liftcut/core/workout-outbox";
 import { randomUUID } from "expo-crypto";
@@ -68,7 +68,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
             draft: result.draft, operation: { action: "apply", body: command } });
           if (result.status === "draft" && result.draft.kind === "end") return setNotice("quickEnd");
         }
-        return setNotice("quickMissing");
+        return setNotice(!active && needsPerSetReps(line) ? "quickPerSet" : "quickMissing");
       }
       if (!draft) return;
       if (action === "undo") {

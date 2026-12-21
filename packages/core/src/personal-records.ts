@@ -75,6 +75,11 @@ export function isUnreportedMeal(input: string): boolean {
   return question || intent || skipped || describesOtherOrFuture(text) || mixesMeals(text);
 }
 
+/** A count after a set count could describe total reps. Request clarification instead of multiplying. */
+export function needsPerSetReps(text: string): boolean {
+  return text.length <= 400 && /\d+\s*(?:组|sets?)\s*[,x×*]?\s*\d+\s*(?:次|个|reps?)\s*[。.!]?$/i.test(text.normalize("NFKC").trim());
+}
+
 /** Full-string grammar: no estimate, silent truncation, target-to-actual copy or partial numeric parsing. */
 export function parsePersonalEntry(input: string, anchorDate: string, standalone = false): PersonalEntry | null {
   if (!recordDate.safeParse(anchorDate).success || input.length > 400) return null;
@@ -93,12 +98,15 @@ export function parsePersonalEntry(input: string, anchorDate: string, standalone
   // session, accept just one named exercise with explicit units. Never infer
   // one set, equipment, or a target effort from a terse report.
   if (standalone) {
-    const match = /^(.{1,80}?)\s*(?:(\d+(?:\.\d+)?)\s*(?:公斤|千克|kg)\s*[,×x*]?\s*)?(\d+)\s*(?:次|个|reps?)(?:[, ]+(?:RPE|强度)\s*(\d+(?:\.\d+)?))?$/i.exec(text);
-    const name = match?.[1].trim();
-    if (match && name && (identifyExercise(name) || isGenericMovement(name))) {
+    // Require 每组 / sets of for repeated reps. Keep a single standalone
+    // fact, never create workout sets or distribute a total across them.
+    const match = /^(.{1,80}?)\s*(?:(\d+(?:\.\d+)?)\s*(?:公斤|千克|kg)\s*[,×x*]?\s*)?(?:做了\s*)?(?:(\d+)\s*(?:组\s*,?\s*每组\s*|sets?\s+of\s+))?(\d+)\s*(?:次|个|reps?)(?:[, ]+(?:RPE|强度)\s*(\d+(?:\.\d+)?))?$/i.exec(text);
+    const [, movement, kg, sets, reps, effort] = match ?? [];
+    const name = movement?.trim();
+    if (name && (identifyExercise(name) || isGenericMovement(name))) {
       const result = personalEntrySchema.safeParse({ kind: "exercise", date, exerciseName: name,
-        weightKg: match[2] ? Number(match[2]) : null, reps: Number(match[3]), sets: null,
-        rpe: match[4] ? Number(match[4]) : null });
+        weightKg: kg ? Number(kg) : null, reps: Number(reps), sets: sets ? Number(sets) : null,
+        rpe: effort ? Number(effort) : null });
       return result.success ? result.data : null;
     }
   }
@@ -125,7 +133,14 @@ export function parsePersonalEntry(input: string, anchorDate: string, standalone
 
 export function entryLines(entry: PersonalEntry, en: boolean): string[] {
   if(entry.kind==="preference")return [preferenceLabel(entry.key,en),entry.value];
-  if(entry.kind==="exercise")return [exerciseLabel(entry.exerciseName,en?"en":"zh-CN"),`${entry.weightKg??"—"} kg · ${entry.reps??"—"} ${en?"reps":"次"} · ${entry.sets??"—"} ${en?"sets":"组"}`,`RPE · ${entry.rpe??"—"}`];
+  if (entry.kind === "exercise") {
+    const sets = en ? entry.sets === 1 ? "set" : "sets" : "组";
+    const reps = en ? entry.reps === 1 ? "rep" : "reps" : "次";
+    const counts = entry.sets !== null && entry.reps !== null
+      ? `${entry.sets} ${sets} × ${entry.reps} ${reps}`
+      : `${entry.reps ?? "—"} ${reps} · ${entry.sets ?? "—"} ${sets}`;
+    return [exerciseLabel(entry.exerciseName, en ? "en" : "zh-CN"), `${entry.weightKg ?? "—"} kg · ${counts}`, `RPE · ${entry.rpe ?? "—"}`];
+  }
   return entry.kind === "body" ? [
     `${en ? "Weight" : "体重"} · ${entry.weightKg ?? "—"} kg`, `${en ? "Waist" : "腰围"} · ${entry.waistCm ?? "—"} cm`,
   ] : [entry.foodName, `${en ? "Energy" : "热量"} · ${entry.calories ?? "—"} kcal`, `${en ? "Protein" : "蛋白质"} · ${entry.protein ?? "—"} g`];

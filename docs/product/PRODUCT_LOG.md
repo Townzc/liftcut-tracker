@@ -1,5 +1,13 @@
 # 产品日志
 
+## 2026-12-21 — Keep explicit reps per set when there is no active plan
+
+- A visitor could log the poster phrase but lost the draft when adding “3 组，每组 8 次”. Accept explicit per-set counts and completed Chinese phrasing without guessing from a bare total or creating a workout.
+- Show sets × reps in one fact and ask for clarification when the count could mean a total. Shared parsing lets the server check the original text again.
+- Local PostgreSQL saw nothing on preview, one row on a double tap and one matching undo. Unknown load and RPE stayed null. No Coach or workout write. Guests cancelled a multi-set preview without saving.
+- Passed 371 root and 74 mobile tests, both type checks, lint (two prior warnings), Next build, both native exports, 29 default mobile, 4 dual-gate, 11 beta Coach, 8 signup/recipient and 26 web cases. Inverse flags excluded. Rehearsed the poster in Chromium and WebKit.
+- Only explicit, supported movements and units qualify. No signed device or real model run. Recheck on TestFlight.
+
 ## 2026-12-21 — Keep the PDF date range readable in dark mode
 
 - Mobile WebKit painted a light system dropdown behind pale text. Match native form controls to the active theme, use 44px date controls and stack fields when space runs out.
