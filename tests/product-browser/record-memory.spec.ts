@@ -1,3 +1,4 @@
+import { enableAI, memorySettings, backToAgent } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {recordPeriod} from "../../src/lib/record-period";
@@ -15,8 +16,11 @@ test("guest local mode remains useful before AI consent and offers confirmed loc
   await guest(page);
   for(const input of ["你好 你能做些什么","你能做什么呀"]){await send(page,input);const turn=page.getByTestId("coach-turn").last();await expect(turn).toContainText("访客当前使用本机数据模式");await expect(turn).not.toContainText("记录训练组前");}
   await send(page,"记下体重 72.5 公斤");await expect(page.getByTestId("personal-draft")).toContainText("72.5 kg");await expect(page.getByRole("button",{name:"确认补录",exact:true})).toBeEnabled();
-  await page.getByRole("button",{name:"记忆范围",exact:true}).click();await expect(page.getByTestId("coach-memory-scope")).toContainText("无痕浏览结束");
-  await expect(page.getByTestId("coach-memory-scope")).toContainText("不是数据保存期限");
+  await expect(page.getByText("记忆范围",{exact:true})).toHaveCount(0);
+  await memorySettings(page);
+  await page.getByText("记忆范围",{exact:true}).click();await expect(page.getByTestId("coach-memory-scope")).toContainText("无痕浏览结束");
+  await expect(page.getByTestId("coach-memory-scope")).toContainText("换个对话也能查到");
+  await backToAgent(page);await expect(page.getByTestId("personal-draft")).toContainText("72.5 kg");
   expect(writes).toEqual([]);expect(errors).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:"node_modules/.cache/guest-memory/guest-mode.png",fullPage:true,animations:"disabled"});
@@ -53,7 +57,7 @@ test("confirmed account measurement survives chat truncation, reload and new con
     await page.getByRole("button",{name:"确认补录",exact:true}).click();
     await expect.poll(async()=>(await db.query("select id from personal_record_events where user_id=$1 and request->>'text'=$2",[owner,text])).rowCount).toBe(1);
     for(let i=0;i<8;i++)await send(page,"你好 你能做些什么");
-    await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+    await enableAI(page);
     const req=page.waitForRequest(r=>new URL(r.url()).pathname==="/api/ai/coach"&&r.method()==="POST");
     await send(page,"我两个月前的体重是多少");const history=(await req).postDataJSON().history;
     expect(history).toHaveLength(12);expect(JSON.stringify(history)).not.toContain("77.25");

@@ -1,3 +1,4 @@
+import { enableAI } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
@@ -7,7 +8,7 @@ const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="1
 async function login(page:Page){
   await page.goto("/login");await page.locator("#email").fill("p1-fixture@example.invalid");await page.locator("#password").fill("p1-fixture-password");
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.goto("/agent");
-  await expect(page.locator("#coach-input")).toBeEnabled();await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+  await expect(page.locator("#coach-input")).toBeEnabled();await enableAI(page);
 }
 async function start(page:Page,text:string){await page.locator("#coach-input").fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();}
 test.afterEach(async()=>{await db.query("delete from coach_request_usage where user_id=$1",[owner]);});

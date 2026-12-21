@@ -1,5 +1,13 @@
 # 产品日志
 
+## 2026-12-21 — Simplify the phone Agent and workout screens
+
+- Moved memory scope and revocation into Settings → Memory & AI. A compact opt-in opens the recipient, data categories and explicit consent. Local entry stays available.
+- Removed the overflow menu, duplicate notes, empty start controls and always-visible sync text. Retained pending and failure actions and screen-reader status.
+- A real double-click hit Manual entry when the draft collapsed. A stable composer now stays above navigation. Small phone and double-click tests passed five times each.
+- Local checks passed for types, build, lint (two existing warnings), units, six recipient cases, the 118-journey layout pass and targeted reruns after trimming copy and empty controls.
+- Verified signed-in and guest interaction at 320, 375 and 390 pixels and guest PDF preview, save and undo in Chromium and WebKit. Synthetic data, no live model or physical device.
+
 ## 2026-12-21 — Stop a slow reply and correct a Coach draft
 
 - Mobile users had no way to recover a long request or correct a draft without retyping the message. Stop and timeout discard late replies. Edit protects unsent text and never auto-sends.

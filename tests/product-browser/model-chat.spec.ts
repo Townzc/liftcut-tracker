@@ -1,3 +1,4 @@
+import { enableAI as enable, disableAI, reviewAI } from "../agent-controls";
 import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
@@ -9,7 +10,6 @@ async function login(page:Page,email="p1-fixture@example.invalid"){
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.goto("/agent");
   await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();
 }
-async function enable(page:Page){await page.getByRole("button",{name:"同意并开启",exact:true}).click();}
 async function send(page:Page,text:string){const n=await page.getByTestId("coach-turn").count();await page.getByLabel("发给训练助手",{exact:true}).fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn")).toHaveCount(n+1);await expect(page.getByTestId("coach-turn").last()).toHaveAttribute("aria-busy","false",{timeout:25000});}
 const entries=async(page:Page)=>(await page.request.get("/api/personal-records")).json();
 test.afterEach(async()=>{await db.query("delete from personal_record_events where user_id=$1",[owner]);await db.query("delete from coach_request_usage where user_id=$1",[owner]);});
@@ -18,14 +18,19 @@ test.afterAll(async()=>{await db.end();});
 test("model consent, oral body draft, no write until confirmation, signed replay, fresh query and follow-up",async({page})=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));await login(page);
   // The consent lists exactly the categories the allowlist lets through.
+  await reviewAI(page);
   const categories=page.getByTestId("coach-data-categories").getByRole("listitem");
   await expect(categories).toHaveCount(9);await expect(categories.nth(2)).toHaveText("饮食记录：日期、餐次、食物名、热量、蛋白质");
-  await page.screenshot({path:"node_modules/.cache/w1b/model-data-consent-mobile.png",fullPage:true});
+  await page.screenshot({path:"node_modules/.cache/w1b/model-data-consent-mobile.png",animations:"disabled",fullPage:true});
+  await page.keyboard.press("Escape");
   await send(page,"你好呀");expect((await db.query("select count(*)::int n from coach_request_usage where user_id=$1",[owner])).rows[0].n).toBe(0);
   await enable(page);await send(page,"昨天早上秤了一下，是七十二点五公斤，帮我补上吧");
   await expect(page.getByTestId("personal-draft")).toContainText("72.5 kg");await expect(page.getByTestId("personal-draft")).toContainText("— cm");expect(await entries(page)).toEqual([]);
   let posted="";page.on("request",r=>{if(r.method()==="POST"&&r.url().includes("/api/personal-records"))posted=r.postData()!;});
+  const manual=page.getByRole("link",{name:"手动补录",exact:true}),before=await manual.boundingBox();
   await page.getByRole("button",{name:"确认补录",exact:true}).dblclick();await expect.poll(async()=>(await entries(page)).length).toBe(1);
+  await expect(page).toHaveURL(/\/agent$/);await expect(page.getByTestId("personal-draft")).toHaveCount(0);
+  await expect.poll(async()=> (await manual.boundingBox())?.y).toBe(before?.y);
   expect(JSON.parse(posted).modelProof).toBeTruthy();const receipt=(await entries(page))[0];expect(receipt.model).toBeTruthy();
   expect((await page.request.post("/api/personal-records",{headers:{Origin:"http://localhost:3103"},data:JSON.parse(posted)})).status()).toBe(200);expect((await entries(page)).length).toBe(1);
   await send(page,"帮我看看最近几天体重变化怎么样");await expect(page.getByTestId("coach-turn").last()).toContainText("72.5 kg");
@@ -33,7 +38,7 @@ test("model consent, oral body draft, no write until confirmation, signed replay
   await send(page,"那昨天呢");await expect(page.getByTestId("coach-turn").last()).toContainText("72.5 kg");
   await expect(page.getByTestId("coach-sources").last().locator("summary")).toHaveText("查看依据 · 1");
   await page.screenshot({path:"node_modules/.cache/coach-model/body-and-followup.png",fullPage:true});
-  await page.getByRole("button",{name:"对话选项"}).click();await page.getByRole("button",{name:"关闭自然对话"}).click();await expect(page.getByTestId("coach-turn")).toHaveCount(4);
+  await disableAI(page);await expect(page.getByTestId("coach-turn")).toHaveCount(4);
   expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
@@ -100,7 +105,7 @@ test("natural food draft keeps nulls; tampering, cross-user reuse, response loss
   await page.goto("/settings/account");
   await signOutFromSettings(page);
   await login(page,"offline-second@example.invalid");
-  await expect(page.getByRole("button",{name:"同意并开启"})).toBeVisible();expect(await entries(page)).toEqual([]);
+  await reviewAI(page);await expect(page.getByRole("button",{name:"同意并开启"})).toBeVisible();expect(await entries(page)).toEqual([]);
   expect((await page.request.post("/api/personal-records",{headers:{Origin:"http://localhost:3103"},data:{...command,id:randomUUID()}})).status()).toBe(409);
   expect((await page.request.post("/api/ai/coach",{headers:{Origin:"http://localhost:3103","X-Workout-Owner":owner},data:{}})).status()).toBe(409);
 });

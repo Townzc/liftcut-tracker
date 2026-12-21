@@ -1,3 +1,4 @@
+import { backToAgent, enableAI, memorySettings } from "../agent-controls";
 import { fillFixtureLogin, signOutFromSettings } from "./account-fixture";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
@@ -13,6 +14,36 @@ async function entries(page:Page){return (await page.request.get("/api/personal-
 async function receipts(page:Page){await send(page,"查看回执");}
 test.afterEach(async()=>{await db.query("delete from personal_record_events where user_id=$1",[owner]);});
 test.afterAll(async()=>{await db.end();});
+
+test("small phone keeps setup in Settings and gives chat the whole composer",async({page})=>{
+  await page.setViewportSize({width:320,height:640});await login(page);
+  await page.goto("/today");
+  const status=page.getByTestId("outbox-status");
+  await expect(status).toHaveText("已同步");await expect(status.locator("..")).toHaveClass(/sr-only/);
+  await expect(page.getByText(/断网时先保存在此浏览器|请勿清理浏览器数据/)).toHaveCount(0);
+  await expect(page.locator("details:not(:has(summary))")).toHaveCount(0);
+  await expect(page.locator('select:not(:has(option))')).toHaveCount(0);
+  await page.getByRole("navigation").getByRole("link",{name:"Agent",exact:true}).click();
+  const input=page.locator("#coach-input"), launch=page.getByRole("button",{name:"开启 AI",exact:true});
+  await expect(input).toBeEnabled();
+  for(const name of ["历史对话","新对话","开启 AI","发送"])await expect(page.getByRole("button",{name,exact:true})).toBeInViewport({ratio:1});
+  await expect(page.getByRole("button",{name:"对话选项"})).toHaveCount(0);
+  await expect(page.getByText(/记忆范围|数据模式 ·|AI 可能出错/)).toHaveCount(0);
+  const send=page.getByRole("button",{name:"发送",exact:true});
+  const rect=await send.boundingBox(),bar=await page.getByRole("navigation").boundingBox();
+  expect(rect!.y+rect!.height).toBeLessThan(bar!.y);
+  expect(bar!.y-rect!.y).toBeLessThan(100);
+  await input.fill("这句话先不发送");await launch.click();
+  await expect(page.getByTestId("coach-data-categories").getByRole("listitem")).toHaveCount(9);
+  await expect(page.getByRole("button",{name:"同意并开启"})).toBeInViewport({ratio:1});
+  await page.keyboard.press("Escape");await expect(input).toHaveValue("这句话先不发送");
+  await expect(page.getByTestId("coach-turn")).toHaveCount(0);
+  await memorySettings(page);await expect(page.getByTestId("coach-memory-scope").locator("p").first()).not.toBeVisible();
+  await enableAI(page);await backToAgent(page);await expect(input).toHaveValue("这句话先不发送");
+  await expect(launch).toHaveCount(0);await expect(page.getByTestId("coach-turn")).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+  await page.screenshot({path:"node_modules/.cache/w1b/compact-agent.png",animations:"disabled"});
+});
 
 test("Agent composer appears while workout data is still loading; tools stay inside the conversation",async({page})=>{
   await login(page);let release!:()=>void,observed!:()=>void;

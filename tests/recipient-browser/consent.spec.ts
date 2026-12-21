@@ -1,3 +1,4 @@
+import { enableAI, reviewAI, memorySettings, backToAgent } from "../agent-controls";
 import { test, expect, type Page } from "@playwright/test";
 import type { AiRecipient } from "@liftcut/core/ai-recipient";
 
@@ -28,13 +29,14 @@ for (const en of [false, true]) test(`recipient-bound consent, changed policy an
   });
   await guest(page, en);
   const panel = page.getByTestId("coach-consent"), agree = page.getByRole("button", { name: en ? "Agree & enable" : "同意并开启", exact: true });
-  await expect(panel).toContainText(first.origin); await expect(panel).toContainText(first.model);
+  await reviewAI(page, en);await expect(panel).toContainText(first.origin); await expect(panel).toContainText(first.model);
+  await page.keyboard.press("Escape");
   await send(page, en ? "Hello" : "你好"); expect(requests).toHaveLength(0); // Old version-only consent is insufficient.
-  await agree.scrollIntoViewIfNeeded();
+  await reviewAI(page, en);await agree.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `node_modules/.cache/recipient/consent-${en ? "en" : "zh"}.png` });
   await agree.click(); await send(page, en ? "Please help me" : "请帮我整理训练");
   expect(requests[0].recipient).toBe(first.id);
-  await expect(panel).toContainText(second.model); await expect(agree).toBeEnabled();
+  await reviewAI(page, en);await expect(panel).toContainText(second.model); await expect(agree).toBeEnabled();
   await expect(page.getByTestId("coach-turn").last()).toContainText(en ? "not resent" : "不会自动重发");
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
   expect(requests).toHaveLength(1); await expect(page.getByTestId("coach-turn")).toHaveCount(2);
@@ -42,7 +44,7 @@ for (const en of [false, true]) test(`recipient-bound consent, changed policy an
   await send(page, en ? "Continue please" : "请继续"); expect(requests[1].recipient).toBe(second.id);
   await expect(page.getByTestId("coach-turn").last()).toContainText("Synthetic response");
   await page.evaluate(key => { localStorage.removeItem(key); window.dispatchEvent(new StorageEvent("storage", { key })); }, key);
-  await expect(agree).toBeEnabled(); await send(page, en ? "Hello again" : "你好呀"); expect(requests).toHaveLength(2);
+  await reviewAI(page, en);await expect(agree).toBeEnabled();await page.keyboard.press("Escape"); await send(page, en ? "Hello again" : "你好呀"); expect(requests).toHaveLength(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -52,9 +54,9 @@ test("unreviewed recipient blocks further cloud sends but keeps local entry conf
     if (route.request().method() === "GET") return route.fulfill({ json: { ...status, recipient: calls ? null : status.recipient } });
     calls++; return route.fulfill({ status: 409, json: { error: "AI_RECIPIENT_UNREVIEWED" } });
   });
-  await guest(page); await page.getByRole("button", { name: "同意并开启", exact: true }).click();
+  await guest(page); await enableAI(page);
   await send(page, "请帮我整理训练");
-  await expect(page.getByRole("button", { name: "同意并开启", exact: true })).toBeDisabled();
+  await reviewAI(page);await expect(page.getByRole("button", { name: "同意并开启", exact: true })).toBeDisabled();await page.keyboard.press("Escape");
   await send(page, "记录体重 72 公斤"); await expect(page.getByTestId("personal-draft")).toContainText("72 kg");
   await expect(page.getByRole("button", { name: "确认补录", exact: true })).toBeEnabled(); expect(calls).toBe(1);
 });
@@ -90,15 +92,16 @@ test("failed storage writes and failed revocation stay closed despite storage ev
   await page.evaluate(key => { const original = Storage.prototype.setItem; Storage.prototype.setItem = function(k, v) {
     if (k === key) throw Error("synthetic-storage-denied"); return original.call(this, k, v); }; }, key);
   const agree = page.getByRole("button", { name: "同意并开启", exact: true });
-  await agree.click(); await expect(page.getByText("无法在此浏览器保存你的选择，请检查存储权限。", { exact: true })).toBeVisible();
-  await send(page, "你好"); expect(calls).toBe(0);
-  await page.reload(); await agree.click(); // Reload removes only the test monkey patch.
-  await page.getByRole("button", { name: "对话选项", exact: true }).click();
+  await reviewAI(page);await agree.click(); await expect(page.getByText("无法在此浏览器保存你的选择，请检查存储权限。", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");await send(page, "你好"); expect(calls).toBe(0);
+  await page.reload(); await enableAI(page); // Reload removes only the test monkey patch.
+  await memorySettings(page);
   await page.evaluate(key => { const original = Storage.prototype.removeItem; Storage.prototype.removeItem = function(k) {
     if (k === key) throw Error("synthetic-storage-denied"); return original.call(this, k); }; }, key);
   await page.getByRole("button", { name: "关闭自然对话", exact: true }).click();
   await page.evaluate(key => window.dispatchEvent(new StorageEvent("storage", { key })), key);
-  await expect(agree).toBeVisible(); await send(page, "你好呀"); expect(calls).toBe(0);
+  await expect(page.getByRole("alert").filter({hasText:"存储权限"})).toBeVisible();
+  await backToAgent(page);await reviewAI(page);await expect(agree).toBeVisible();await page.keyboard.press("Escape");await send(page, "你好呀"); expect(calls).toBe(0);
 });
 
 test("failed plan revocation also blocks a newly mounted Agent consumer in the same tab", async ({ page }) => {
@@ -114,6 +117,6 @@ test("failed plan revocation also blocks a newly mounted Agent consumer in the s
   await page.getByRole("button", { name: "关闭 AI 数据发送", exact: true }).click();
   await page.locator('a[href="/plan"]').first().click();
   await page.getByRole("navigation").getByRole("link", { name: "Agent", exact: true }).click();
-  await expect(page.getByRole("button", { name: "同意并开启", exact: true })).toBeVisible();
+  await reviewAI(page);await expect(page.getByRole("button", { name: "同意并开启", exact: true })).toBeVisible();await page.keyboard.press("Escape");
   await send(page, "你好"); expect(calls).toBe(0);
 });

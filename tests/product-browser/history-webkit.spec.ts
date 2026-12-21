@@ -1,3 +1,4 @@
+import { enableAI } from "../agent-controls";
 import {test,expect,webkit,devices} from "@playwright/test";
 import {Pool} from "pg";
 import {holdGreetingStream} from "./stream-gate";
@@ -9,7 +10,7 @@ test("iPhone-sized WebKit retains streaming reply, input and cloud history throu
   try{
     await page.goto("/login");await page.locator("#email").fill("p1-fixture@example.invalid");await page.locator("#password").fill("p1-fixture-password");
     await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.goto("/agent");
-    await page.getByRole("button",{name:"同意并开启",exact:true}).click();await page.locator("#coach-input").fill(stream.text);
+    await enableAI(page);await page.locator("#coach-input").fill(stream.text);
     await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn")).toContainText("可以自然");await expect(page.getByTestId("coach-turn")).toHaveAttribute("aria-busy","true");
     await page.getByRole("navigation").getByRole("link",{name:"设置",exact:true}).click();await expect(page.getByTestId("settings-index")).toBeVisible();
     await page.getByRole("navigation").getByRole("link",{name:"Agent",exact:true}).click();await expect(page.getByTestId("coach-turn")).toHaveAttribute("aria-busy","true");

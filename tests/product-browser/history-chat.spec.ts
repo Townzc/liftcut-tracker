@@ -1,3 +1,4 @@
+import { enableAI, memorySettings } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
@@ -7,7 +8,7 @@ const owner="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-822
 async function login(page:Page,email="p1-fixture@example.invalid"){
   await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.goto("/agent");
-  await expect(page.locator("#coach-input")).toBeEnabled();const consent=page.getByRole("button",{name:"同意并开启",exact:true});if(await consent.isVisible())await consent.click();
+  await expect(page.locator("#coach-input")).toBeEnabled();await enableAI(page);
 }
 async function send(page:Page,text:string){await page.locator("#coach-input").fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn").last()).toHaveAttribute("aria-busy","false");}
 async function synced(page:Page){await expect(page.getByTestId("coach-sync-status")).toHaveText("对话已同步");}
@@ -22,7 +23,11 @@ test("reload and another browser recover cloud history; new conversation isolate
   await login(page);await send(page,"你好，我是历史验证用户");await synced(page);
   await page.locator("#coach-input").fill("尚未发送的草稿");await page.reload();await expect(page.locator("#coach-input")).toHaveValue("尚未发送的草稿");
   await expect(page.getByTestId("coach-turn")).toHaveCount(1);await expect(page.getByTestId("coach-turn")).toContainText("今天的变化");
-  await page.getByRole("button",{name:"记忆范围",exact:true}).click();await expect(page.getByTestId("coach-memory-scope")).toContainText("最近六轮完整内容");
+  await expect(page.getByRole("button",{name:"对话选项"})).toHaveCount(0);
+  await expect(page.getByText("记忆范围")).toHaveCount(0);
+  await expect(page.getByTestId("coach-sync-status").locator("..")).toHaveClass(/sr-only/);
+  await memorySettings(page);
+  await page.getByText("记忆范围",{exact:true}).click();await expect(page.getByTestId("coach-memory-scope")).toContainText("最近六轮完整内容");
   const context=await browser.newContext({baseURL:"http://localhost:3103",viewport:{width:390,height:844}}),second=await context.newPage();
   try{
     await login(second);await expect(second.getByTestId("coach-turn")).toHaveCount(0);
@@ -38,7 +43,7 @@ test("reload and another browser recover cloud history; new conversation isolate
 
 test("failed save stays visible and retries after reload; history loading never blocks the composer",async({page})=>{
   await login(page);await page.route("**/api/coach/history*",route=>route.request().method()==="POST"?route.fulfill({status:503,body:"{}"}):route.continue());
-  await send(page,"你好，保存失败验证");await expect(page.getByTestId("coach-sync-status")).toHaveText("对话尚未同步");
+  await send(page,"你好，保存失败验证");await expect(page.getByTestId("coach-sync-status")).toHaveText("对话尚未同步");await expect(page.getByTestId("coach-sync-status")).toBeVisible();
   await page.reload();await expect(page.locator("#coach-input")).toBeEnabled();await expect(page.getByTestId("coach-turn")).toContainText("保存失败验证");
   await page.unroute("**/api/coach/history*");await page.getByRole("button",{name:"重试同步",exact:true}).click();await synced(page);
   let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});
