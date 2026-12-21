@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-21 · Align SDK 58 and isolate the TestFlight account rehearsal
+
+- Resolved 14 version recommendations without changing the Expo SDK major. Scoped minimatch 11.0.19 to @expo/fingerprint 0.22.0. After a clean install, npm audit showed 0 issues, Expo Doctor 20/20 and Expo's 44 fingerprint sources matched before and after the override.
+- Reviewed the RN 0.88.2 pod optimization diff, kept checksum enforcement and verified all four pinned download scripts twice on fresh copies. All 16 CI tooling tests passed.
+- Added an ios-testflight child of ios-store. Only that iOS profile turns on both native account gates. EAS resolved both profiles as device Release builds. All three production public inputs matched local values. Tested invalid parent, omitted gate, injected env and signing overrides.
+- Passed 369 root and 68 mobile unit tests, both type checks, lint (two existing research warnings), production build and iOS/Android JS bundling. Windows sandbox junction restrictions required repeating root tests outside the sandbox.
+- A system PostgreSQL package upgrade replaced 16.15 with 16.16 during the first Expo web run. Restarted the isolated instance on 16.16, built a new test database and reran without retrying individual tests. Passed 21 ordinary, 4 combined-gate and 8 signup checks, with one mutually exclusive skip in each of the first two suites.
+- Block both registration and email return during pending deletion. Verified clean signup fields after recovery. No production changes, EAS build or App Store upload. Apple membership and an independent signed iPhone are still required.
+
 ## 2026-12-20 · Bind Agent drafts to actual reports and clear stale deletion forms
 
 - After #212, adversarial tool calls could still quote the right number from the wrong person, day or field. A second deletion tab retained a stale recovery card after the first finished cleanup.

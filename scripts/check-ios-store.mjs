@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const publicNames = ["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY"];
 const releaseGates = ["apple-membership-and-signing", "production-environment-readback", "signed-device-acceptance",
@@ -49,18 +50,36 @@ export function inspectStore(eas, app, environment = {}) {
     appStoreReady: false, remainingReleaseGates: releaseGates };
 }
 
+// EAS merges platform settings into the parent. Only the two reviewed gates
+// may differ. In particular, a simulator or unsigned child is not a beta.
+export function inspectTestFlight(eas, app, environment = {}) {
+  const result = inspectStore(eas, app, environment);
+  const profile = eas?.build?.["ios-testflight"];
+  if (!isDeepStrictEqual(profile, {
+    extends: "ios-store",
+    ios: { env: {
+      EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP: "true",
+      EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION: "true",
+    } },
+  })) result.issues.push("testflight-requires-reviewed-store-parent-and-both-ios-account-gates");
+  return { ...result, profile: "ios-testflight", configurationValid: result.issues.length === 0 };
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const args = process.argv.slice(2);
+    const beta = args[0] === "--testflight";
+    if (beta) args.shift();
+    const check = beta ? inspectTestFlight : inspectStore;
     if (args.length && (args.length !== 2 || args[0] !== "--public-env")) throw new Error("arguments");
     const read = path => JSON.parse(readFileSync(path, "utf8"));
-    const report = inspectStore(read(new URL("../apps/mobile/eas.json", import.meta.url)),
+    const report = check(read(new URL("../apps/mobile/eas.json", import.meta.url)),
       read(new URL("../apps/mobile/app.json", import.meta.url)), args.length ? read(args[1]) : {});
     console.log(JSON.stringify(report, null, 2));
     // Valid configuration still cannot authorize submission or native acceptance.
     process.exitCode = report.configurationValid ? 2 : 1;
   } catch {
-    console.error("Cannot inspect inputs. Usage: node scripts/check-ios-store.mjs [--public-env reviewed-public-only.json]");
+    console.error("Cannot inspect inputs. Usage: node scripts/check-ios-store.mjs [--testflight] [--public-env reviewed-public-only.json]");
     process.exitCode = 1;
   }
 }

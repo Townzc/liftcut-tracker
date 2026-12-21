@@ -1063,7 +1063,7 @@ jobs:
           npm ci --prefix apps/mobile
           (cd apps/mobile && npx expo export --platform web)
           npx playwright test --config playwright.mobile.config.ts
-      - name: Opt-in mobile deletion UI with intercepted synthetic responses (web only)
+      - name: TestFlight account gates together with intercepted synthetic responses (web only)
         env:
           EXPO_NO_DOTENV: "1"
           EXPO_NO_TELEMETRY: "1"
@@ -1071,6 +1071,8 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: w1b-local-fixture-anon
           EXPO_PUBLIC_API_URL: http://localhost:3103
           EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION: "true"
+          EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP: "true"
+          MOBILE_BETA_ACCOUNT_GATES: "true"
           MOBILE_DELETION_OPT_IN: "true"
         run: |
           (cd apps/mobile && npx expo export --platform web)

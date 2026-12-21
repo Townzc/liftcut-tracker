@@ -57,6 +57,16 @@ test("phone requires confirmation, preserves unknown deletion across reload, fen
   expect(f.count().posts).toBe(1); expect(f.count().deletes).toBe(1);
   const before = f.count().ordinary;
   await page.goto("/coach"); await expect(page).toHaveURL(/\/delete-account$/);
+  if (process.env.MOBILE_BETA_ACCOUNT_GATES === "true") {
+    // A cold launch into either public auth route must still honor the pending deletion.
+    for (const path of ["/register", "/auth/callback?code=expired"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/delete-account$/);
+      await expect(page.getByText(/删除处理中或结果待核实/)).toBeVisible();
+    }
+    expect(f.count().posts).toBe(1);
+    expect(f.count().deletes).toBe(1);
+  }
   await page.reload(); await expect(page.getByText(/删除处理中或结果待核实/)).toBeVisible(); expect(f.count().ordinary).toBe(before);
   f.finish(); await page.getByRole("button", { name: "重试核实并完成清理" }).click();
   await expect(page.getByText("账号已删除，本机该账号数据已清理.")).toBeVisible();
@@ -68,6 +78,15 @@ test("phone requires confirmation, preserves unknown deletion across reload, fen
   await expect(page.getByText("Delete account", { exact: true })).toBeVisible();
   await expect(page.getByText(/In-app account deletion is not enabled in this build/)).toHaveCount(0);
   await page.screenshot({ path: "node_modules/.cache/mobile-deletion-en.png" });
+  if (process.env.MOBILE_BETA_ACCOUNT_GATES === "true") {
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "Create account", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Email", { exact: true }).filter({ visible: true })).toHaveValue("");
+    await expect(page.getByLabel("Password", { exact: true }).filter({ visible: true })).toHaveValue("");
+    expect(f.count().posts).toBe(1);
+    expect(f.count().deletes).toBe(2);
+  }
 });
 
 test("server enabled cannot expose or start a new deletion in the default-off build, including direct navigation", async ({ page }) => {

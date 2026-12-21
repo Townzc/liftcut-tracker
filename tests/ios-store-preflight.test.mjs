@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { inspectStore } from "../scripts/check-ios-store.mjs";
+import { inspectStore, inspectTestFlight } from "../scripts/check-ios-store.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const eas = read("../apps/mobile/eas.json"), app = read("../apps/mobile/app.json");
@@ -13,6 +13,38 @@ test("valid store configuration is never an App Store or device acceptance", () 
   const result = inspectStore(eas, app, env);
   assert.equal(result.configurationValid, true); assert.equal(result.appStoreReady, false);
   assert.ok(result.remainingReleaseGates.includes("signed-device-acceptance"));
+});
+
+test("the iOS beta alone enables both account paths and inherits device signing", () => {
+  const result = inspectTestFlight(eas, app, env);
+  assert.equal(result.configurationValid, true);
+  assert.equal(result.appStoreReady, false);
+  assert.equal(result.profile, "ios-testflight");
+  assert.equal(inspectTestFlight(eas, app).configurationValid, false);
+  const altered = structuredClone(eas);
+  altered.build["ios-store"].ios.simulator = true;
+  assert.equal(inspectTestFlight(altered, app, env).configurationValid, false);
+  for (const [name, profile] of Object.entries(eas.build)) {
+    if (name !== "ios-testflight") assert.doesNotMatch(JSON.stringify(profile), /EXPO_PUBLIC_MOBILE_/);
+  }
+});
+
+test("a different beta base, extra flag, missing gate or signing override blocks preflight", () => {
+  for (const change of [
+    p => { p.extends = "preview"; },
+    p => { p.ios.simulator = true; },
+    p => { p.withoutCredentials = true; },
+    p => { p.ios.env.EXPO_PUBLIC_MOBILE_EMAIL_SIGNUP = "false"; },
+    p => { delete p.ios.env.EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION; },
+    p => { p.ios.env.SECRET = "DO_NOT_ECHO"; },
+    p => { p.env = { EXPO_PUBLIC_API_URL: "https://example.org" }; },
+  ]) {
+    const changed = structuredClone(eas);
+    change(changed.build["ios-testflight"]);
+    const result = inspectTestFlight(changed, app, env);
+    assert.equal(result.configurationValid, false);
+    assert.doesNotMatch(JSON.stringify(result), /DO_NOT_ECHO/);
+  }
 });
 test("internal, simulator, inherited and development profiles cannot stand in for store", () => {
   for (const change of [{ distribution: "internal" }, { developmentClient: true }, { extends: "preview" },

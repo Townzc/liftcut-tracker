@@ -39,11 +39,50 @@ Changing a reviewed endpoint/project requires explicit re-review of the checker.
 Skipped signing, custom workflows/prebuild commands/archive paths and a changed
 email callback scheme also require review; valid Release flags alone are insufficient.
 
+## TestFlight rehearsal (2026-12-21)
+
+`ios-testflight` inherits `ios-store`'s signed device Release configuration, remote
+build number and reviewed production services. Its only changes are two public
+iOS build flags for native signup and deletion. They have no effect on ordinary
+store, preview, simulator or development builds. A TestFlight upload is a store
+binary. Do not select this beta for public release before the gates below pass.
+Use dedicated synthetic identities only. The actual API is live and a completed
+deletion cannot be undone. Do not test with a personal account.
+
+1. On the exact reviewed commit, run `node scripts/check-ios-store.mjs --testflight --public-env <file>`.
+   Use the three independently read public values only. Expect exit 2 with
+   `configurationValid: true`. Exit 1 blocks the rehearsal. This never builds.
+2. In `apps/mobile`, use `npx eas-cli@latest config -p ios -e ios-testflight`
+   and the same command for `ios-store`. Check owner, bundle ID, production
+   endpoints, `distribution: store`, Release, simulator false, both gates on only
+   for beta, and no custom scripts. Keep key values out of logs and screenshots.
+3. Enroll the actual account holder, resolve signing rights, match the explicit
+   App ID and App Store Connect record, confirm export compliance and recheck
+   free quota. Only then build from the reviewed commit with
+   `npx eas-cli@latest build --platform ios --profile ios-testflight`.
+   No automatic submission, billing upgrade, certificate revocation or public link.
+4. Match build ID, project, Team, commit, version and the app's numeric Apple ID.
+   Use `npx eas-cli@latest submit -p ios --id <verified-build-id>` interactively
+   with the authorized team. Wait for processing. Start with the owner's internal
+   group, verify [the phone matrix](MOBILE_ACCEPTANCE.md), then provide beta
+   review notes, a working isolated review account and contact information before
+   requesting external review. A friend should have a tester invitation, never
+   access to the developer team's credentials or App Store Connect.
+
+The mobile npm lock pins minimatch 11.0.19 only underneath
+`@expo/fingerprint@0.22.0`. Reassess when updating Expo. Compare both platform
+fingerprints and repeat bundle and iOS compilation checks when removing the
+override. The iOS dependency preparation pins React Native 0.88.2. Its changed
+Ruby utility adds pod optimisation settings. Its download and checksum paths
+are unchanged. [Expo Build profiles](https://docs.expo.dev/eas/json/),
+[Expo Submit](https://docs.expo.dev/submit/ios/),
+[Apple beta testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
+
 ## Remaining gates and free work queue
 
 | Gate | Actual state and next bounded change | Evidence required |
 | --- | --- | --- |
-| Native account lifecycle | Sign in with a password. The app opens web recovery and, when native registration is off, web registration. See the [handoff plan](MOBILE_EMAIL_AUTH.md). | Keep native registration off pending signed-device checks of email links, secure randomness, PKCE, cold/warm starts, replay, cancellation and existing-account protection. |
+| Native account lifecycle | Sign in with a password. The app opens web recovery and, when native registration is off, web registration. See the [handoff plan](MOBILE_EMAIL_AUTH.md). | Outside the explicit beta, keep native registration off pending signed-device checks of email links, secure randomness, PKCE, cold/warm starts, replay, cancellation and existing-account protection. |
 | Account deletion | Production web/API enabled after reviewed migrations, real synthetic hosted acceptance and cleanup; see [release evidence](ACCOUNT_RELEASE.md#production-rollout-evidence--2026-10-27). New mobile deletion independently requires default-off `EXPO_PUBLIC_MOBILE_ACCOUNT_DELETION=true`; prior confirmed intents/receipts retain recovery. | Hosted HTTP/Auth/Storage and earlier local browser checks are separate from native acceptance. Keep the mobile gate off until signed-device deletion, storage, cold restart and recovery pass. Never delete real users for release tests |
 | Support | Bilingual `/support` with explicit language and mobile login/settings links are implemented. Maintainer confirmed `townzc1@gmail.com` for public contact. | Local browser/Expo web checks passed; both production page languages returned 200 with the expected contact on 2026-10-27. Signed-device link opening remains unrun |
 | Privacy | Public bilingual `/privacy`, web auth/settings entries and mobile sign-in/settings links are implemented; links preserve the selected language and send no account data. Reviewed API binding does not establish processor/retention terms; see [disclosure preparation](PRIVACY_DISCLOSURE.md). | Four synthetic Expo web link checks (Chinese/English × sign-in/settings) passed; signed-device opening and final provider disclosures remain unverified. A policy page alone does not complete AI-recipient or deletion requirements |
