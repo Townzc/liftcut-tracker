@@ -1,5 +1,15 @@
 # 产品日志
 
+## 2026-12-21 · A first set before model consent
+
+- The Coach screen separates local quick entry from chat. It previews, edits and cancels before using the same queues, confirmation receipts and compensating undo. No model submission or transcript for a quick entry.
+- A standalone exercise requires a known name and explicit reps. Unreported sets, load and RPE stay null. Active workouts own their set queue. The API checks reported fields against the source again.
+- Guest web supports the same standalone entry and recent-workout lookup. Separate entries do not count toward scheduled sessions.
+- Reproduced and fixed a second tap hiding the pending receipt and a dictated comma failing only during a workout.
+- Passed 370 root and 68 mobile tests, 5 PostgreSQL checks, Next build, mobile + core types, both native JS exports and lint with two existing research warnings.
+- Browser runs passed 23 default mobile, 4 dual gates (one opposite-mode skip each), 8 beta Coach, 8 signup/consent and 7 web guest/history cases. CI captures the quick entry, draft, offline, confirmed and guest screenshots.
+- Synthetic model only. Next verify actual iPhone keyboard, restart and sync on a signed build, and surface separate entries in mobile history.
+
 ## 2026-12-21 · Align SDK 58 and isolate the TestFlight account rehearsal
 
 - Resolved 14 version recommendations without changing the Expo SDK major. Scoped minimatch 11.0.19 to @expo/fingerprint 0.22.0. After a clean install, npm audit showed 0 issues, Expo Doctor 20/20 and Expo's 44 fingerprint sources matched before and after the override.

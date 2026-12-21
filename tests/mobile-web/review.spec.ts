@@ -29,7 +29,8 @@ test("the phone reviews a finished workout: one change accepted and applied thro
   const page = await browser.newPage(), errors: string[] = [], sent: Sent[] = [];
   page.on("pageerror", e => errors.push(e.message)); await relay(page, sent);
   await signIn(page);
-  await page.getByRole("link", { name: "教练" }).click(); await page.getByRole("button", { name: "同意并开启" }).click(); await page.goBack();
+  await page.getByRole("link", { name: "教练" }).click();
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click(); await page.getByRole("button", { name: "同意并开启" }).click(); await page.goBack();
   await page.getByRole("button", { name: "开始训练" }).click();
   // The status still reads synced until the start is queued on disk, so wait for the server's session itself.
   const active = async () => (await db.query("select prescription from workout_sessions where user_id=$1 and status='active'", [user])).rows[0];

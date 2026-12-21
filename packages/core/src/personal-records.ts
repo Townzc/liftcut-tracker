@@ -1,4 +1,5 @@
-import { exerciseLabel } from "./exercise-display";
+import { exerciseLabel, isGenericMovement } from "./exercise-display";
+import { identifyExercise } from "./exercise-catalog";
 import { describesOtherOrFuture, mixesMeals } from "./report-intent";
 import { z } from "zod";
 
@@ -75,7 +76,7 @@ export function isUnreportedMeal(input: string): boolean {
 }
 
 /** Full-string grammar: no estimate, silent truncation, target-to-actual copy or partial numeric parsing. */
-export function parsePersonalEntry(input: string, anchorDate: string): PersonalEntry | null {
+export function parsePersonalEntry(input: string, anchorDate: string, standalone = false): PersonalEntry | null {
   if (!recordDate.safeParse(anchorDate).success || input.length > 400) return null;
   let text = input.normalize("NFKC").trim().replace(/[。.!]+$/, "").trim();
   if (/[?？]|不要|别记|计划|目标|打算|如果|假设|明天|多少|什么|查看|查询|tomorrow|don't|do not|plan|goal|\b(?:if|what|how|show)\b/i.test(text)) return null;
@@ -88,6 +89,19 @@ export function parsePersonalEntry(input: string, anchorDate: string): PersonalE
     text = text.replace(/^(昨天|yesterday)\s*/i, "");
   } else text = text.replace(/^(今天|今日|today)\s*/i, "");
   if (date > anchorDate) return null;
+  // When a workout is running its own parser owns every set. Outside a
+  // session, accept just one named exercise with explicit units. Never infer
+  // one set, equipment, or a target effort from a terse report.
+  if (standalone) {
+    const match = /^(.{1,80}?)\s*(?:(\d+(?:\.\d+)?)\s*(?:公斤|千克|kg)\s*[,×x*]?\s*)?(\d+)\s*(?:次|个|reps?)(?:[, ]+(?:RPE|强度)\s*(\d+(?:\.\d+)?))?$/i.exec(text);
+    const name = match?.[1].trim();
+    if (match && name && (identifyExercise(name) || isGenericMovement(name))) {
+      const result = personalEntrySchema.safeParse({ kind: "exercise", date, exerciseName: name,
+        weightKg: match[2] ? Number(match[2]) : null, reps: Number(match[3]), sets: null,
+        rpe: match[4] ? Number(match[4]) : null });
+      return result.success ? result.data : null;
+    }
+  }
   const number = "(\\d+(?:\\.\\d+)?)";
   const weight = new RegExp(`^(?:体重|weight)\\s*${number}\\s*(?:公斤|千克|kg)(?:[ ,，]+(?:腰围|waist)\\s*${number}\\s*(?:厘米|cm))?$`, "i").exec(text);
   const waist = new RegExp(`^(?:腰围|waist)\\s*${number}\\s*(?:厘米|cm)$`, "i").exec(text);

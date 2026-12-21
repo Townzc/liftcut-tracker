@@ -103,3 +103,35 @@ test("guest import recovers a lost response by receipt only, even after reloadin
   await expect(page.getByRole("button",{name:"退出登录",exact:true})).toBeVisible();
   await expect(page.getByTestId("guest-import")).toHaveCount(0);
 });
+
+test("a visitor can preview the poster example and keep one confirmed fact locally without AI", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", r => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.startsWith("/api/")) writes.push(r.url());
+  });
+  await guest(page);
+  const facts = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("liftcut-guest-record-v1:"))
+    .map(k => JSON.parse(localStorage.getItem(k)!).command));
+  const draft = page.getByTestId("personal-draft");
+  await send(page, "明天深蹲 40 公斤，8 次");
+  await expect(draft).toHaveCount(0);
+  await send(page, "深蹲 40 公斤，8 次");
+  await expect(draft).toContainText("40 kg · 8 次 · — 组");
+  await expect(draft).toContainText("RPE · —");
+  expect(await facts()).toHaveLength(0);
+  await page.screenshot({ path: "node_modules/.cache/w1b/guest-quick-preview.png" });
+  await draft.getByRole("button", { name: /取消/ }).click();
+  await expect(draft).toHaveCount(0); expect(await facts()).toHaveLength(0);
+  await send(page, "深蹲 40 公斤，8 次");
+  await draft.getByRole("button", { name: "确认补录" }).dblclick();
+  await expect(page.getByTestId("coach-turn").last()).toContainText("保存在本机");
+  await page.reload();
+  await expect(page.locator("#coach-input")).toBeEnabled();
+  expect(await facts()).toEqual([expect.objectContaining({ action: "create", entry: {
+    kind: "exercise", date: expect.any(String), exerciseName: "深蹲", weightKg: 40, reps: 8, sets: null, rpe: null,
+  } })]);
+  await send(page, "最近训练");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("单独记录");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("40 kg · 8 次");
+  expect(writes.filter(url => /\/api\/(ai\/coach|personal-records|coach\/history|guest-import|workout-commands)/.test(url))).toEqual([]);
+});

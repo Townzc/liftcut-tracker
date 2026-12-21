@@ -45,6 +45,7 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   await page.getByRole("link", { name: "教练" }).click();
   await page.waitForURL(/\/coach$/);
   await page.reload(); // Restore directly into Agent, with no Home focus event.
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   await expect(page.getByRole("button", { name: "同意并开启" })).toBeVisible();
   const retryState = await page.evaluate(owner => {
     const queue = JSON.parse(localStorage.getItem(`liftcut-outbox:${owner}`)!);

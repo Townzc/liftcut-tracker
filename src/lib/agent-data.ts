@@ -1,5 +1,5 @@
 import type { AppDataSnapshot } from "@liftcut/core/types";
-import type { PersonalRecord } from "./personal-records";
+import { entryLines, type PersonalRecord } from "./personal-records";
 import type { Session } from "@liftcut/core/today";
 import { toDateString } from "./date";
 import { recordPeriod } from "./record-period";
@@ -46,6 +46,12 @@ export function answerDataQuestion(input: string, snapshot: Pick<AppDataSnapshot
     const week=/本周|这周|this week/.test(text);
     const logs=snapshot.workoutLogs.filter(r=>(!owner||r.userId===owner)&&inRange(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
     const lines = logs.slice(0,7).map(r=>`${r.date} · ${r.exercises.filter(e=>e.completed).length} ${en?"recorded sets/legacy exercise rows":"条已记录组 / 旧动作明细"} · ${r.completed ? en?"Finished":"已结束" : en?"In progress":"进行中"}`);
+    const separate = active.filter(r => r.entry.kind === "exercise" && inRange(r.entry.date))
+      .sort((a,b) => b.entry.date.localeCompare(a.entry.date) || b.createdAt.localeCompare(a.createdAt));
+    if (separate.length) {
+      lines.push(en ? "Separate entries (up to 7 most recent, outside sessions)" : "单独记录（最多显示最近 7 条，不计入训练场次）");
+      lines.push(...separate.slice(0,7).map(r => [r.entry.date, ...entryLines(r.entry, en)].join(" · ")));
+    }
     if(period.kind==="none"&&session?.status === "active" && !logs.some(r=>r.id===session.id))lines.unshift(`${en?"Current session":"本次训练"} · ${session.sets.filter(s=>s.status==="done").length} ${en?"sets; may include pending sync":"组，可能含待同步记录"}`);
     return {topic:"workout",lines:[...rangeLines,en?`${week?"This week":"Queried history"}: ${logs.filter(r=>r.completed).length} completed sessions in saved history.`:`${week?"本周":"查询范围内"}已保存 ${logs.filter(r=>r.completed).length} 次结束的训练。`,...lines,stamp]};
   }

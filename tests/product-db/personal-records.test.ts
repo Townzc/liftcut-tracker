@@ -40,5 +40,18 @@ test("personal records: real transactions, immutable retries, compensation, NULL
       const permissions=(await admin.query("select has_table_privilege('anon','personal_record_events','select') as anon_read,has_table_privilege('authenticated','personal_record_events','insert') as browser_write")).rows[0];
       assert.deepEqual(permissions,{anon_read:false,browser_write:false});
     });
+    await t.test("standalone workouts keep exact values, require their source and never mutate a session", async () => {
+      const entry = { kind: "exercise", date: create.anchorDate, exerciseName: "深蹲", weightKg: 40, reps: 8, sets: null, rpe: null };
+      const command = { ...create, id: randomUUID(), text: "深蹲 40 公斤，8 次", entry };
+      for (const change of [{ sets: 1 }, { reps: 10 }, { rpe: 7 }, { exerciseName: "卧推" }]) {
+        await assert.rejects(store.command(user, { ...command, entry: { ...entry, ...change } }), /DRAFT_MISMATCH/);
+      }
+      const receipts = await Promise.all([store.command(user, command), store.command(user, command)]);
+      assert.deepEqual(receipts[0], receipts[1]);
+      const records = (await store.list(user)).filter(r => r.id === command.id);
+      assert.equal(records.length, 1);
+      assert.deepEqual(records[0].entry, entry);
+      assert.equal((await admin.query("select id from set_logs where user_id=$1", [user])).rowCount, 0);
+    });
   } finally {await admin.query("delete from auth.users where id=any($1::uuid[])",[[user,other]]);await pool.end();await admin.end();}
 });

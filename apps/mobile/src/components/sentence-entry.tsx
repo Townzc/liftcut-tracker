@@ -14,6 +14,17 @@ import { setValues } from "@/lib/display";
 import type { MessageKey } from "@/lib/messages";
 import { useColors } from "@/lib/theme";
 
+export async function sentencePreview(session: Session, text: string, selected = "") {
+  const result = parseWorkoutLog(text, workoutContext(session, selected || undefined));
+  let command: CommandRequest | null = null;
+  if (result.status === "draft" && result.draft.kind !== "end") {
+    const d = result.draft, count = d.kind === "record" ? d.sets.length : d.kind === "skip" ? 1 : 0;
+    command = { sessionId: session.id, text, ...(selected ? { selectedExerciseId: selected } : {}), id: randomUUID(), version: 1,
+      contextHash: await contextHash(session), setIds: Array.from({ length: count }, () => randomUUID()), authorization: "confirm_preview" };
+  }
+  return { result, command };
+}
+
 /** The web's quick entry on the phone: rules-only draft (works offline), explicit confirmation, then the same queued command. */
 export function SentenceEntry({ session, busy, submit }: { session: Session; busy: boolean; submit: (p: WorkoutOperation) => Promise<boolean> }) {
   const { t, locale } = useI18n(), c = useColors();
@@ -22,14 +33,7 @@ export function SentenceEntry({ session, busy, submit }: { session: Session; bus
   const draft = preview?.result.status === "draft" ? preview.result.draft : null;
   const exercise = draft && draft.kind !== "end" ? session.prescription.exercises.find(e => e.id === draft.exerciseId)?.name : "";
   async function parse() {
-    const result = parseWorkoutLog(text, workoutContext(session, selected || undefined));
-    let command: CommandRequest | null = null;
-    if (result.status === "draft" && result.draft.kind !== "end") {
-      const d = result.draft, count = d.kind === "record" ? d.sets.length : d.kind === "skip" ? 1 : 0;
-      command = { sessionId: session.id, text, ...(selected ? { selectedExerciseId: selected } : {}), id: randomUUID(), version: 1,
-        contextHash: await contextHash(session), setIds: Array.from({ length: count }, () => randomUUID()), authorization: "confirm_preview" };
-    }
-    setPreview({ result, command });
+    setPreview(await sentencePreview(session, text, selected));
   }
   async function confirm() {
     // A set saved since the preview would make the server answer STALE_CONTEXT and pause the queue: preview again instead.

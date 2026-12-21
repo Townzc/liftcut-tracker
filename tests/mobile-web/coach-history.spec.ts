@@ -11,6 +11,7 @@ test("phone history retries after reload, recovers from cloud and clears account
   await db.query("delete from coach_conversations where user_id=any($1::uuid[])", [[owner, other]]);
   const sent: Sent[] = [], cacheKey = `liftcut-chat-history:${owner}`;
   await relay(page, sent); await signIn(page); await page.getByRole("link", { name: "教练" }).click();
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   await page.getByRole("button", { name: "同意并开启" }).click();
   const failSave = async (route: Route) => route.request().method() === "POST"
     ? route.fulfill({ status: 503, headers: { "access-control-allow-origin": "http://localhost:8099" }, body: "{}" }) : route.fallback();
@@ -35,6 +36,7 @@ test("phone history retries after reload, recovers from cloud and clears account
   await expect.poll(() => page.evaluate(k => localStorage.getItem(k), cacheKey)).toBe(null);
   await page.getByLabel("邮箱").fill("offline-second@example.invalid"); await page.getByLabel("密码").fill("p1-fixture-password");
   await page.getByRole("button", { name: "登录", exact: true }).click(); await page.getByRole("link", { name: "教练" }).click();
+  await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   await page.getByRole("button", { name: "同意并开启" }).click(); await expect(turns).toHaveCount(0);
   const listed = page.waitForResponse(r => r.url().endsWith("/api/coach/history") && r.request().method() === "GET" && r.status() === 200);
   await page.getByRole("button", { name: "历史对话", exact: true }).click();

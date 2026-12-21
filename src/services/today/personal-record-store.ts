@@ -47,7 +47,10 @@ export class PersonalRecordStore {
           const {modelProof,...binding}=req;
           if(req.source!=="conversation")throw new TodayConflict("DRAFT_MISMATCH");
           try{model=verifyCoachProposal(user,binding,modelProof);}catch{throw new TodayConflict("MODEL_PROPOSAL_INVALID_OR_EXPIRED");}
-        }else if(req.source==="conversation"&&workoutCanonical(parsePersonalEntry(req.text,req.anchorDate))!==workoutCanonical(req.entry))throw new TodayConflict("DRAFT_MISMATCH");
+        } else if (req.source === "conversation") {
+          const reported = parsePersonalEntry(req.text, req.anchorDate, req.entry.kind === "exercise");
+          if (workoutCanonical(reported) !== workoutCanonical(req.entry)) throw new TodayConflict("DRAFT_MISMATCH");
+        }
       }
       if (req.action === "undo") {
         const original = (await db.query("select id from public.personal_record_events where id=$1 and parent_id is null",[req.recordId])).rows[0];

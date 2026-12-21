@@ -3,6 +3,28 @@ import assert from "node:assert/strict";
 import { parsePersonalEntry } from "@liftcut/core/personal-records";
 import { parseWorkoutLog } from "@liftcut/core/workout-log-parser";
 
+test("only standalone entry accepts an exact exercise report without a session", () => {
+  const date = "2026-12-21";
+  const base = { kind: "exercise", date, exerciseName: "深蹲", weightKg: 40, reps: 8, sets: null, rpe: null };
+  const simple = "深蹲 40 公斤，8 次";
+  assert.deepEqual(drafts(simple), [{ kind: "sets", sets: [[40, 8, null]] }]);
+  for (const ambiguous of ["深蹲 40 公斤，，8 次", "深蹲 40 公斤，8", "深蹲 40 公斤，8 还是 9 次", "深蹲 40 公斤，8 次？"]) {
+    assert.deepEqual(drafts(ambiguous), [], ambiguous);
+  }
+  assert.equal(parsePersonalEntry(simple, date), null);
+  for (const text of [simple, "深蹲40kg×8次", "今天深蹲 40 千克 8 个。"]) {
+    assert.deepEqual(parsePersonalEntry(text, date, true), base, text);
+  }
+  assert.deepEqual(parsePersonalEntry("Squat 40 kg x 8 reps", date, true), { ...base, exerciseName: "Squat" });
+  assert.deepEqual(parsePersonalEntry("昨天深蹲 8 次", date, true), { ...base, date: "2026-12-20", weightKg: null });
+  for (const text of ["我朋友深蹲 40 公斤，8 次", "明天深蹲 40 公斤，8 次", "深蹲 40 公斤 8 次吗", "would squat 40 kg 8 reps",
+    "深蹲 40 公斤，8 次？", "深蹲 40 磅 8 次", "深蹲 40 8", "深蹲 40 kg 8 次，卧推 5 次", "深蹲 -40 kg 8 次",
+    "深蹲 8.5 次", "腿举 8 次 RPE 11", "深蹲 1001 kg 8 次", "2026-12-22 深蹲8次", "深蹲 8 次没做", "深蹲 8 次还是 9 次",
+    "没做深蹲 40kg 8次", "室友卧推 40kg 8次", "深蹲 20kg 3组 8次", "深蹲30kg 0次", "体重40kg8次"]) {
+    assert.equal(parsePersonalEntry(text, date, true), null, text);
+  }
+});
+
 // Development regressions, not a blind measure of model accuracy. Run both
 // parsers on every utterance: a rejection in one must not become a draft in
 // the other, even when the user names a real exercise on the current plan.
