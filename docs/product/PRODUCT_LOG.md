@@ -6,6 +6,7 @@
 - Show sets × reps in one fact and ask for clarification when the count could mean a total. Shared parsing lets the server check the original text again.
 - Local PostgreSQL saw nothing on preview, one row on a double tap and one matching undo. Unknown load and RPE stayed null. No Coach or workout write. Guests cancelled a multi-set preview without saving.
 - Passed 371 root and 74 mobile tests, both type checks, lint (two prior warnings), Next build, both native exports, 29 default mobile, 4 dual-gate, 11 beta Coach, 8 signup/recipient and 26 web cases. Inverse flags excluded. Rehearsed the poster in Chromium and WebKit.
+- The hosted iOS rehearsal missed a confirmation screen. It took about 72 s from Open to the first request and 1.3 s to clear the temporary session. Bound cold launch separately. Chromium and WebKit both rejected a simulated exchange over 20 s and passed the normal multi-set preview, cancel and single save.
 - Only explicit, supported movements and units qualify. No signed device or real model run. Recheck on TestFlight.
 
 ## 2026-12-21 — Keep the PDF date range readable in dark mode

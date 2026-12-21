@@ -17,6 +17,7 @@ const recipient = { id: "a".repeat(64), name: "DeepSeek", origin: "https://api.d
 const stats = { signups: 0, exchanges: 0, checked: 0, released: 0, logins: 0, today: 0, created: 0, undone: 0, replies: 0,
   partial: 0, reauth: 0, verified: 0, closed: 0, deletions: 0, resumes: 0, signedOut: 0, unexpected: 0 };
 let refreshedAfterReply = false;
+let callbackIssuedAt, exchangeStartedAt, confirmationMs;
 let entry;
 
 const server = createServer(async (req, res) => {
@@ -34,13 +35,17 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && path === "/health") return json({ ready: true });
     if (method === "GET" && path === "/evidence") {
       const { today, resumes, unexpected, ...once } = stats;
-      const ok = today >= 3 && refreshedAfterReply && resumes === 2 && !unexpected && Object.values(once).every(n => n === 1);
+      const ok = today >= 3 && refreshedAfterReply && resumes === 2 && !unexpected && Object.values(once).every(n => n === 1)
+        && Number.isFinite(callbackIssuedAt) && Number.isFinite(confirmationMs) && confirmationMs <= 20000;
       return json(stats, ok ? 200 : 409);
     }
     console.log(method, path, new Date().toISOString());
     const auth = req.headers.authorization;
     const params = new URL(req.url, "http://127.0.0.1:55273").searchParams;
-    if (method === "GET" && path === "/callback" && callback) return json({ url: callback });
+    if (method === "GET" && path === "/callback" && callback) {
+      callbackIssuedAt ??= performance.now();
+      return json({ url: callback });
+    }
     if (method === "GET" && path === "/api/account/deletion" && !auth) return json({ available: true });
     if (method === "GET" && path === "/api/ai/coach" && !auth) return json({ available: true, recipient });
     if (method === "GET" && path === "/auth/v1/user") {
@@ -50,8 +55,11 @@ const server = createServer(async (req, res) => {
       return json(confirmed);
     }
     if (method === "POST" && path === "/auth/v1/logout" && params.get("scope") === "local") {
-      if (auth === "Bearer " + temporary && stats.checked) stats.released++;
-      else if (auth === "Bearer " + fresh && stats.verified) stats.closed++;
+      if (auth === "Bearer " + temporary && stats.checked) {
+        stats.released++;
+        confirmationMs = performance.now() - exchangeStartedAt;
+        console.log("Simulator timing from exchange to local logout (ms)", Math.round(confirmationMs));
+      } else if (auth === "Bearer " + fresh && stats.verified) stats.closed++;
       else if (auth === "Bearer " + token && stats.resumes === 2) stats.signedOut++;
       else return fail();
       res.writeHead(204); res.end(); return;
@@ -76,6 +84,8 @@ const server = createServer(async (req, res) => {
     if (method === "POST" && path === "/auth/v1/token") {
       if (params.get("grant_type") === "pkce" && body.auth_code === code && challenge && !stats.exchanges &&
         createHash("sha256").update(body.code_verifier).digest("base64url") === challenge) {
+        exchangeStartedAt = performance.now();
+        console.log("Simulator timing from URL retrieval through launch to exchange (ms)", Math.round(exchangeStartedAt - callbackIssuedAt));
         stats.exchanges++;
         return json(session(temporary));
       }
