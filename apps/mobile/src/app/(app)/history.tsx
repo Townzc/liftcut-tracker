@@ -70,7 +70,6 @@ function PlanHistory() {
   return <ScrollView contentContainerStyle={styles.content}>
     <Card>
       <Text style={[text, styles.heading]}>{t("historyCalendar")}</Text>
-      <Text style={muted}>{t("historyCalendarHint")}</Text>
       <Text accessibilityRole="summary" style={text}>{!calendar.trainedDays ? t("historyEmpty")
         : t(calendar.sets ? "historySummary" : "historySummaryDays", { days: calendar.trainedDays, sets: calendar.sets })}</Text>
       <ScrollView ref={scroller} horizontal onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
@@ -84,7 +83,6 @@ function PlanHistory() {
     </Card>
     <Card>
       <Text style={[text, styles.heading]}>{t("historyVolume")}</Text>
-      <Text style={muted}>{t("historyVolumeHint")}</Text>
       <View style={styles.row}>{([7, 28] as const).map(d => <Button key={d} variant={d === days ? "primary" : "outline"} label={t(d === 7 ? "historyDays7" : "historyDays28")} onPress={() => setDays(d)} />)}</View>
       <View style={styles.figures} accessibilityLabel={t("historyFigure")}>{figure(FIGURE_FRONT, t("historyFront"))}{figure(FIGURE_BACK, t("historyBack"))}</View>
       <View testID="volume-list">{trained.map(r => <Text key={r} style={text}>{t(`region_${r}` as MessageKey)} · {t("historySets", { sets: volume.regions[r].sets })}

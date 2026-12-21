@@ -22,8 +22,8 @@ test("one sentence: rules preview on the phone, explicit confirm, server re-chec
   page.on("pageerror", e => errors.push(e.message)); await relay(page, sent);
   await signIn(page);
   await page.getByRole("button", { name: "开始训练" }).click();
-  const status = page.getByTestId("outbox-status");
-  await expect(page.getByText("进行中的训练 · 手机训练 D")).toBeVisible(); await expect(status).toHaveText("已同步");
+  await expect(page.getByText("进行中的训练 · 手机训练 D")).toBeVisible(); await expect(page.getByTestId("today-ready")).toBeVisible();
+  await expect(page.getByText(/进入发件箱|服务器再次核验/)).toHaveCount(0);
   const input = page.getByLabel("训练原话");
   await input.fill("卧推 做了很多次");
   await page.getByRole("button", { name: "解析并预览" }).click();
@@ -35,7 +35,7 @@ test("one sentence: rules preview on the phone, explicit confirm, server re-chec
   expect((await db.query("select count(*)::int as n from set_logs l join workout_sessions s on s.id=l.session_id where s.training_plan_id=$1", [plan])).rows[0].n).toBe(0);
   await page.screenshot({ path: "node_modules/.cache/mobile-web/sentence-mobile.png", fullPage: true });
   await preview.getByRole("button", { name: "确认保存这句话" }).click();
-  await expect(status).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   const rows = async () => (await db.query(`select l.set_index,l.status,l.weight_kg,l.reps,l.rpe,l.weight_source,l.source_ref from set_logs l
     join workout_sessions s on s.id=l.session_id where s.training_plan_id=$1 order by l.set_index`, [plan])).rows;
   const saved = await rows();
@@ -43,7 +43,7 @@ test("one sentence: rules preview on the phone, explicit confirm, server re-chec
   const receipt = page.getByTestId(`receipt-${saved[0].source_ref}`);
   await expect(receipt).toContainText("已保存");
   await receipt.getByRole("button", { name: "撤销这句话" }).click();
-  await expect(status).toHaveText("已同步"); await expect(receipt).toContainText("已撤销（保留原记录）");
+  await expect(page.getByTestId("today-ready")).toBeVisible(); await expect(receipt).toContainText("已撤销（保留原记录）");
   expect((await rows()).map(r => r.status)).toEqual(["voided", "voided"]);
   expectBearerOnly(sent); expect(errors).toEqual([]);
 });

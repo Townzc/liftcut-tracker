@@ -113,7 +113,6 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
           }} />)}
       </View>}
       <Button disabled={!text.trim() || busy || !state} label={t("quickPreview")} onPress={() => void run("preview")} />
-      <Text style={muted}>{t("quickHint")}</Text>
       {Array.from(records?.writes.values() ?? []).includes("pending") && <Text style={muted}>{t("quickPending")}</Text>}
     </> : <Card>
       <Text style={muted}>{text.trim()}</Text>
@@ -122,7 +121,6 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
       {entry?.kind === "exercise" && <Text style={muted}>{t("quickStandalone")}</Text>}
       {entry && entryLines(entry, locale === "en").map((line, i) => <Text key={i} style={ink}>{line}</Text>)}
       {workout && <DraftLines draft={workout.draft} session={workout.session} />}
-      <Text style={muted}>{t("coachRecordUnknown")}</Text>
       {queued ? <>
         <View style={styles.status}><Text accessibilityRole="alert" style={[ink, styles.heading]}>{t(receipt)}</Text></View>
         <View style={styles.row}>

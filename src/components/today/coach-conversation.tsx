@@ -257,7 +257,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
           <p>{display(s)}</p>
         </div>)}
         {review.kind==="void"&&<p className="text-xs text-muted-foreground">{en?"The old set stays in the audit history. Report and confirm the redo separately.":"原组会标为作废。重做后请另行记录。"}</p>}
-        {review.requests.some(s=>s.status==="done"&&(s.rpe===null||s.weightKg===null&&!s.perHandLoad||s.reps===null))&&<p className="text-xs text-muted-foreground">{ts("unknown")}</p>}
+        {review.requests.some(s=>s.status==="done"&&(s.rpe===null||s.weightKg===null&&!s.perHandLoad||s.reps===null))&&<p className="sr-only">{ts("unknown")}</p>}
         {stale&&<p role="status">{t("stale")}</p>}
         <div className="flex flex-wrap gap-2"><Button className="min-h-10" disabled={locked||stale||pendingCount>0} onClick={()=>void confirm()}>{ts("confirm")}</Button><Button className="min-h-10" variant="outline" disabled={locked} onClick={closeDraft}>{t("cancel")}</Button></div>
       </div>;
@@ -271,7 +271,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
       {d.kind === "correct" && <p>{ts("correction", {n: d.setIndex, before: p.session.sets.find(s => s.id === d.recordId)?.reps ?? "—", after: d.changes.reps})}</p>}
       {d.kind === "skip" && <p>{ts("skip", {n: d.setIndex})}</p>}
       {d.kind === "end" && <p>{ts("endHint")}</p>}
-      <p className="text-xs text-muted-foreground">{ts("unknown")}</p>
+      <p className="sr-only">{ts("unknown")}</p>
       {stale && <p role="status">{t("stale")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button className="min-h-10" disabled={locked || stale} onClick={() => void confirm()}>{ts(d.kind === "end" ? "confirmEnd" : "confirm")}</Button>

@@ -16,7 +16,8 @@ export function CoachHistory({ history, state, busy, closeDrafts }: { history: C
     </Pressable>
   );
   const failed = !!state.error || state.sync === "offline" || state.sync === "error";
-  return <View style={styles.header}>
+  const synced = state.ready && !failed && state.sync === "saved";
+  return <View testID={synced ? "coach-history-synced" : undefined} style={styles.header}>
     <View style={styles.row}>
       {action(t("coachHistory"), busy, () => {
         if (open) return close();
@@ -24,9 +25,9 @@ export function CoachHistory({ history, state, busy, closeDrafts }: { history: C
       })}
       {action(t("coachNew"), disabled, () => { closeDrafts(); history.newConversation(); close(); })}
     </View>
-    <Text testID="coach-history-status" style={[styles.status, { color: c.muted }]}>{t(!state.ready ? "loading"
-      : state.error === "LOCAL_STORAGE" ? "coachStorageError" : failed ? "coachHistoryError"
-      : state.sync === "saved" ? "coachHistorySaved" : "coachHistoryLocal")}</Text>
+    {(!state.ready || failed) && <Text testID="coach-history-status" accessibilityLiveRegion="polite" style={[styles.status, { color: c.muted }]}>
+      {t(!state.ready ? "loading" : state.error === "LOCAL_STORAGE" ? "coachStorageError" : "coachHistoryError")}
+    </Text>}
     {failed && action(t("retry"), disabled, () => { void history.flush(); void history.refreshList(); })}
     {open && <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" testID="coach-history-list">
       {removing ? <Card>

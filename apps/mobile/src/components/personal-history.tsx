@@ -69,7 +69,6 @@ function Receipts({ auth, queue }: { auth: Session; queue: PersonalQueue }) {
     </Card> : !rows ? <Text style={muted}>{t("loading")}</Text> : !rows.length
       ? !pending && !status.conflict && <Text style={muted}>{t("entriesEmpty")}</Text>
       : <>
-        <Text style={muted}>{t("entriesHint")}</Text>
         {rows.slice(0, limit).map(row => {
           const undoId = status.undos.get(row.id);
           const action = undoId ? status.writes.get(undoId) : null;

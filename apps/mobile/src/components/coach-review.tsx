@@ -18,7 +18,6 @@ export function CoachReview({ proposal: p, disabled, confirm }: { proposal: Revi
       <Text style={{ color: c.text }}>{en ? `Set ${s.setIndex}` : `第 ${s.setIndex} 组`}: {display(s)}</Text>
     </View>)}
     {p.review.kind === "void" && <Text style={{ color: c.muted }}>{t("coachRedoHint")}</Text>}
-    <Text style={{ color: c.muted }}>{t("sentenceUnknown")}</Text>
     <Button label={t("coachConfirm")} disabled={disabled} onPress={confirm} />
   </Card>;
 }

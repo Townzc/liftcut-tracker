@@ -64,18 +64,21 @@ export default function Today() {
   useEffect(() => { if (!active) stop(); }, [active, stop]); // Ending the workout cancels a pending rest notification.
   const text = { color: c.text }, muted = { color: c.muted };
   const chosen = dayId || data?.days[0]?.id || "";
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+  const ready = !!data && !head && !notice && !loading && !view?.error;
+  const warning = notice ?? (head?.status === "retry" && head.error === "NETWORK" ? "offlineData" : null);
+  const offlinePending = warning === "offlineData" && !!head && !paused;
+  return <ScrollView testID={ready ? "today-ready" : undefined} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={() => void load()} />}>
-    {state && (head || (data && !notice && !loading)) && <View testID="outbox-status" style={styles.gap}>
+    {head && <View testID="outbox-status" style={styles.gap}>
       {head?.status === "conflict" ? <Card>
         <Text accessibilityRole="alert" style={text}>{t("conflict", { count: pending })}</Text>
         <Button variant="outline" label={t("keepCloud")} onPress={() => void outbox?.discardConflict().catch(() => setNotice("offlineData"))} />
       </Card> : head?.status === "auth" ? <Card><Text accessibilityRole="alert" style={text}>{t("authPaused")}</Text></Card>
-        : <View style={styles.row}><Text style={muted}>{pending ? t("pending", { count: pending }) : t("synced")}</Text>
-          {pending > 0 && <Button variant="outline" label={t("syncNow")} onPress={() => void outbox?.retry()} />}</View>}
+        : <View style={styles.row}><Text accessibilityRole={offlinePending ? "alert" : undefined} style={muted}>
+          {t(offlinePending ? "pendingOffline" : "pending", { count: pending })}</Text>
+          <Button variant="outline" label={t("syncNow")} onPress={() => void outbox?.retry()} /></View>}
     </View>}
-    {data && (notice ?? (head?.status === "retry" && head.error === "NETWORK" ? "offlineData" : null)) &&
-      <Text accessibilityRole="alert" style={text}>{t(notice ?? "offlineData")}</Text>}
+    {data && warning && !offlinePending && <Text accessibilityRole="alert" style={text}>{t(warning)}</Text>}
     {view?.error && <Text accessibilityRole="alert" style={text}>{t("localConflict")}</Text>}
     {!data ? loading ? <Text style={muted}>{t("loading")}</Text> : <Card>
       <Text accessibilityRole="alert" style={text}>{t("networkError")}</Text>
@@ -93,7 +96,6 @@ export default function Today() {
             timezone: getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone } })} />
         </Card> : <Card>
           <Text style={[styles.heading, text]}>{t("noPlan")}</Text>
-          <Text style={muted}>{t("noPlanHint")}</Text>
           <Button label={t("tryQuick")} onPress={() => router.push("/coach?mode=quick")} />
           <Button label={t("guide")} variant="outline" onPress={() => router.push("/guide")} />
         </Card>

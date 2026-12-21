@@ -27,20 +27,21 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   await page.getByRole("button", { name: "开始训练" }).click();
   await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible();
   const status = page.getByTestId("outbox-status"), row = (n: number) => page.getByTestId(`set-${exercise}-${n}`);
-  await expect(status).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   net.down = true;
   for (const n of [1, 2, 3]) {
     await row(n).getByLabel(`第 ${n} 组 重量 (kg)`).fill("60"); await row(n).getByLabel(`第 ${n} 组 次数`).fill(String(4 + n));
     await row(n).getByRole("button", { name: "完成" }).click(); await expect(row(n).getByText("已完成")).toBeVisible();
   }
-  await expect(status).toContainText("待同步 3 条");
+  await expect(status.getByText(/^(离线 · )?待同步 3 条$/)).toBeVisible();
+  await expect(status.getByRole("button", { name: "立即同步" })).toBeEnabled();
   const stored = async () => (await db.query("select l.set_index,l.reps,l.status from set_logs l join workout_sessions s on s.id=l.session_id where s.training_plan_id=$1 order by l.set_index", [plan])).rows;
   expect(await stored()).toEqual([]);
   await page.reload(); // Cold start with the API still unreachable.
-  await expect(page.getByText("现在离线，显示的是本机保存的记录。")).toBeVisible();
+  await expect(status.getByRole("alert")).toHaveText("离线 · 待同步 3 条");
   await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible();
   await expect(page.getByText("已完成 3 / 3 组")).toBeVisible();
-  await expect(status).toContainText("待同步 3 条");
+  await expect(page.getByText("离线 · 显示本机记录")).toHaveCount(0);
   await page.screenshot({ path: "node_modules/.cache/mobile-web/offline-queued-mobile.png" });
   await page.getByRole("link", { name: "教练" }).click();
   await page.waitForURL(/\/coach$/);
@@ -48,7 +49,8 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   await expect(page.getByText(/暂时无法确认 AI 接收方/)).toBeVisible();
   await expect(page.getByRole("button", { name: "同意并开启" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("coach-input")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "重新检查" })).toBeVisible();
   const retryState = await page.evaluate(owner => {
     const queue = JSON.parse(localStorage.getItem(`liftcut-outbox:${owner}`)!);
@@ -62,7 +64,8 @@ test("API down: queued sets survive a cold restart and automatically sync while 
   await page.screenshot({ path: "node_modules/.cache/mobile-web/offline-auto-resume-agent.png" });
   await page.getByRole("button", { name: "重新检查" }).click();
   await expect(page.getByRole("button", { name: "同意并开启" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("coach-input")).toHaveCount(0);
   const sets = sent.filter(r => r.url.includes("action=set")).length;
   expect(sets).toBeGreaterThanOrEqual(3); // Retries resend the same bytes; the database still has exactly three.
   expectBearerOnly(sent); expect(errors).toEqual([]);

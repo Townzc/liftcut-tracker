@@ -31,7 +31,10 @@ test("reload and another browser recover cloud history; new conversation isolate
   const context=await browser.newContext({baseURL:"http://localhost:3103",viewport:{width:390,height:844}}),second=await context.newPage();
   try{
     await login(second);await expect(second.getByTestId("coach-turn")).toHaveCount(0);
-    await second.getByRole("button",{name:"历史对话",exact:true}).click();await second.getByTestId("coach-history-list").getByRole("button",{name:"你好，我是历史验证用户",exact:true}).click();
+    await second.getByRole("button",{name:"历史对话",exact:true}).click();
+    await expect(second.getByRole("dialog",{name:"历史对话"})).toHaveAccessibleDescription("选择一段对话继续聊。");
+    await expect(second.getByText("选择一段对话继续聊。")).toHaveClass(/sr-only/);
+    await second.getByTestId("coach-history-list").getByRole("button",{name:"你好，我是历史验证用户",exact:true}).click();
     await expect(second.getByTestId("coach-turn")).toHaveCount(1);
     const continuation=second.waitForRequest(r=>r.url().endsWith("/api/ai/coach")&&r.method()==="POST");await send(second,"那接着聊吧");
     expect((await continuation).postDataJSON().history[0].content).toBe("你好，我是历史验证用户");await synced(second);

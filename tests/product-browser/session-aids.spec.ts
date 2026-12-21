@@ -64,10 +64,14 @@ test("completing a set starts rest; corrections and skips do not; the screen sta
   });
   await expect.poll(async () => [(await wake(page)).requests, (await wake(page)).active]).toEqual([2, 1]);
   await expect(page.getByLabel("组间休息时长")).toHaveValue("60");
+  // Reload the saved workout here. outbox.spec.ts separately covers closing during a pending write.
+  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
   await page.reload(); await expect(page.getByLabel("组间休息时长")).toHaveValue("60"); // Per-device preference.
   await expect.poll(async () => (await wake(page)).active).toBe(1);
   // Act only after the reload's refresh settles; an earlier tap is rejected as a stale revision by design.
   await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect(row(page, 1)).toContainText("× 6");
+  await expect(row(page, 2)).toContainText("已跳过");
   await page.getByRole("button", { name: "结束训练", exact: true }).click();
   await expect.poll(async () => (await wake(page)).active).toBe(0);
   expect(errors).toEqual([]);

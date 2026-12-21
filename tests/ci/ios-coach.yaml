@@ -71,7 +71,8 @@ name: New user exercises Coach in an isolated iOS simulator
 - inputText: "fixture1234"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Synced"
+    visible:
+      id: "today-ready"
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
@@ -91,7 +92,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - inputText: "Squat 40 kg x 8 reps"
 - tapOn: "Preview entry"
 - tapOn: "Confirm entry"
-- assertVisible: "Saved and confirmed by the server."
+- assertVisible: "Entry saved."
 - takeScreenshot: quick-saved
 - tapOn:
     text: "Undo last entry"
@@ -108,7 +109,8 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Today"
     timeout: 120000
 - extendedWaitUntil:
-    visible: "Synced"
+    visible:
+      id: "today-ready"
     timeout: 20000
 - tapOn: "Open quick log"
 - tapOn: "AI chat"
@@ -124,6 +126,8 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Local response complete"
     timeout: 15000
 - assertVisible: "AI generated · local-fixture"
+- assertNotVisible: "Conversation synced"
+- assertNotVisible: "Turn off AI chat"
 - takeScreenshot: coach-reply
 - tapOn:
     id: "coach-input"
@@ -149,13 +153,25 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Today"
     timeout: 120000
 - extendedWaitUntil:
-    visible: "Synced"
+    visible:
+      id: "today-ready"
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
     timeout: 20000
+- assertNotVisible: "^Synced$"
 - takeScreenshot: restored
 - tapOn: "Settings"
+- tapOn: "Memory & AI"
+- extendedWaitUntil:
+    visible: "Turn off AI chat"
+    timeout: 15000
+- takeScreenshot: scope
+- tapOn: "Turn off AI chat"
+- extendedWaitUntil:
+    visible: "Enable AI chat.*"
+    timeout: 15000
+- tapOn: "Memory & AI"
 - tapOn: "Delete account.*"
 - scrollUntilVisible:
     element:

@@ -34,17 +34,18 @@ for (const locale of ["zh-CN", "en"] as const) test(`${locale} recipient renewal
   const enable = page.getByRole("button", { name: zh ? "同意并开启" : "Agree and turn on", exact: true });
   const send = page.getByRole("button", { name: zh ? "发送" : "Send", exact: true });
   await expect(page.getByTestId("ai-recipient")).toContainText("api.deepseek.com");
-  expect(posts).toBe(0); await expect(send).toBeDisabled(); await enable.click();
+  await expect(enable).toBeInViewport({ ratio: 1 });
+  expect(posts).toBe(0); await expect(send).toHaveCount(0); await expect(page.getByTestId("coach-input")).toHaveCount(0); await enable.click();
   const input = page.getByLabel(zh ? "发给训练助手" : "Message the coach", { exact: true });
   await input.fill("hello synthetic"); await send.click();
   await expect(page.getByText("SYNTHETIC_HISTORY_RETAINED", { exact: true })).toBeVisible();
   refuse = true; await input.fill("explicit second request"); await send.click();
-  await expect(page.getByTestId("ai-recipient")).toContainText("fixture-two"); await expect(send).toBeDisabled();
+  await expect(page.getByTestId("ai-recipient")).toContainText("fixture-two"); await expect(send).toHaveCount(0); await expect(page.getByTestId("coach-input")).toHaveCount(0);
   await expect(page.getByText("SYNTHETIC_HISTORY_RETAINED", { exact: true })).toBeVisible(); expect(posts).toBe(2);
   await page.screenshot({ path: test.info().outputPath(`recipient-renewal-${locale}.png`), fullPage: true });
   await enable.click(); expect(posts).toBe(2); // Consent never replays a message or confirms a proposal.
   offline = true; await page.reload();
   await expect(page.getByText("SYNTHETIC_HISTORY_RETAINED", { exact: true })).toBeVisible();
   await expect(page.getByText(zh ? /暂时无法确认 AI 接收方/ : /The AI recipient cannot be verified/)).toBeVisible();
-  await expect(send).toBeDisabled(); expect(posts).toBe(2);
+  await expect(send).toHaveCount(0); await expect(page.getByTestId("coach-input")).toHaveCount(0); expect(posts).toBe(2);
 });

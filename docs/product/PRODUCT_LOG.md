@@ -1,5 +1,16 @@
 # 产品日志
 
+## 2026-12-21 — Simplify the mobile Coach and workout screens
+
+- Put memory scope and the option to disable AI under Settings. A user who opens AI chat still sees the recipient, model and data categories before choosing to enable it. Hide the locked composer until then.
+- Remove routine sync labels and redundant help on the phone. Keep pending, offline, conflict, retry and confirmation states. Wait for actual data on screen in the native test, and exercise revocation in Settings.
+- Combine a network outage and pending count in one actionable line. The web history dialog keeps a screen-reader description without a paragraph above the list.
+- The rest timer test sometimes reloaded mid-skip. Require sync before testing a saved reload and check both rows after it. In local fault tests, dropping either the request or its response recovered once after the 40s lease. Three delayed responses also passed.
+- Remove the technical copy from the web and app training forms, receipts, history and review. Keep reported values, proposed changes and undo visible. Check the absence of the queue explanation in both training forms.
+- The local training demo had no effort ratings to support increasing intensity. Supply three explicit ratings in its synthetic input, check every synced set in PostgreSQL, and leave production eligibility rules intact.
+- Local checks passed 372 root and 74 mobile tests, both type checks and native bundle exports, build and lint (two existing research warnings). Mobile browser runs passed 29 normal, 4 opt-in, 11 beta Coach and 8 signup cases. Opposite configurations were excluded.
+- Replayed the demo to a temporary folder. Checked ten Chinese dark-mode states each at 320 and 375 px, plus the isolated account flow in two engines. All data and replies were synthetic. No physical phone, paid inference or signed upload.
+
 ## 2026-12-21 — Keep AI attribution with synced replies
 
 - The phone discarded the returned model name. Another client could show a generated answer without attribution.

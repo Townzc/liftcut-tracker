@@ -33,10 +33,10 @@ test("the phone reviews a finished workout: one change accepted and applied thro
   await page.getByRole("link", { name: "教练" }).click();
   await page.getByRole("button", { name: "AI 对话", exact: true }).click(); await page.getByRole("button", { name: "同意并开启" }).click(); await page.goBack();
   await page.getByRole("button", { name: "开始训练" }).click();
-  // The status still reads synced until the start is queued on disk, so wait for the server's session itself.
+  // The screen can still be ready until the start is queued on disk, so wait for the server's session itself.
   const active = async () => (await db.query("select prescription from workout_sessions where user_id=$1 and status='active'", [user])).rows[0];
   await expect.poll(active).toBeTruthy();
-  const status = page.getByTestId("outbox-status"); await expect(status).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   const squat = (await active()).prescription.exercises.find((e: { name: string }) => e.name === "深蹲").id;
   for (const n of [1, 2, 3]) {
     const row = page.getByTestId(`set-${squat}-${n}`);
@@ -44,7 +44,7 @@ test("the phone reviews a finished workout: one change accepted and applied thro
     await row.getByLabel(`第 ${n} 组 RPE`).fill("6");
     await row.getByRole("button", { name: "完成" }).click(); await expect(row.getByText("已完成")).toBeVisible();
   }
-  await page.getByRole("button", { name: "结束训练" }).click(); await expect(status).toHaveText("已同步");
+  await page.getByRole("button", { name: "结束训练" }).click(); await expect(page.getByTestId("today-ready")).toBeVisible();
   const card = page.getByTestId("review-card");
   await card.getByRole("button", { name: "复盘这次训练" }).click();
   await expect(card.getByRole("checkbox")).toHaveCount(2); await expect(card).toContainText("深蹲：每次加 1 组"); await expect(card).toContainText("依据 3 组记录");

@@ -26,7 +26,7 @@ test("the phone chat asks consent, streams a reply and saves a workout draft onl
   page.on("pageerror", e => errors.push(e.message)); await relay(page, sent);
   await signIn(page);
   await page.getByRole("button", { name: "开始训练" }).click();
-  await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible(); await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible(); await expect(page.getByTestId("today-ready")).toBeVisible();
   await page.getByRole("link", { name: "教练" }).click();
   await page.getByRole("button", { name: "AI 对话", exact: true }).click();
   // The consent list is the same allowlist the server filters with.
@@ -42,7 +42,7 @@ test("the phone chat asks consent, streams a reply and saves a workout draft onl
   expect(await logs()).toEqual([]); // A draft is not a record.
   await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-draft-mobile.png", fullPage: true });
   await turns.last().getByRole("button", { name: "确认记录" }).click();
-  await expect(turns.last()).toContainText(/已加入待同步|已保存，服务端记录已确认/);
+  await expect(turns.last()).toContainText(/记录待同步|记录已保存/);
   await expect.poll(logs).toEqual([{ reps: 8, weight_kg: "50", rpe: null, weight_source: "user_said" }]);
 
   // An unconfirmed draft is closed by the next message and never written.
@@ -69,7 +69,7 @@ test("a body entry drafted in the phone chat is saved once, after confirmation, 
     await expect(turn).toContainText("体重 · 72.5 kg"); await expect(turn).toContainText("腰围 · — cm");
     expect(await entries()).toHaveLength(before.length); // A draft is not a record.
     await turn.getByRole("button", { name: "确认补录" }).dblclick();
-    await expect(turn).toContainText("已保存，服务端记录已确认");
+    await expect(turn).toContainText("记录已保存");
     await expect.poll(async () => (await entries()).length).toBe(before.length + 1);
     const saved = (await entries()).find(r => !before.includes(r.id))!.request;
     expect([saved.entry.kind, saved.entry.weightKg, saved.entry.waistCm, saved.text]).toEqual(["body", 72.5, null, "昨天早上秤了一下，是七十二点五公斤，帮我补上吧"]);
@@ -123,8 +123,8 @@ test("a rejected body draft survives restart, needs explicit removal, and the ne
     await submit();
     await expect(remove).toBeVisible();
     expect(rejected).toBe(409);
-    await expect(turn).not.toContainText("已保存，服务端记录已确认");
-    await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+    await expect(turn).not.toContainText("记录已保存");
+    await expect(page.getByTestId("coach-history-synced")).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/\/coach$/);
     await expect(remove).toBeVisible();
@@ -139,8 +139,8 @@ test("a rejected body draft survives restart, needs explicit removal, and the ne
     await expect(remove).toHaveCount(0);
     await submit();
     await expect.poll(() => committed).toBe(200);
-    await expect(turn).toContainText("已加入待同步");
-    await expect(turn).toContainText("已保存，服务端记录已确认", { timeout: 15000 });
+    await expect(turn).toContainText("记录待同步");
+    await expect(turn).toContainText("记录已保存", { timeout: 15000 });
     expect(attempts).toHaveLength(3);
     expect(attempts[1]).toBe(attempts[2]);
     const saved = (await entries()).filter(r => !before.includes(r.id));
@@ -163,7 +163,7 @@ test("a quick draft in an active workout uses the shared set queue with an undo 
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("开始训练").click();
   await expect(page.getByText("进行中的训练 · 手机训练 C")).toBeVisible();
-  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   await page.getByRole("link", { name: "教练" }).click();
   const input = page.getByLabel("快速记录内容");
   await input.fill("深蹲 40 公斤，8 次");
@@ -173,12 +173,12 @@ test("a quick draft in an active workout uses the shared set queue with an undo 
     where s.training_plan_id=$1 and l.status='done'`, [plan])).rows;
   expect(await logs()).toEqual([]);
   await button("确认记录").dblclick();
-  await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+  await expect(page.getByText("记录已保存。")).toBeVisible();
   expect(await logs()).toEqual([{ reps: 8, weight_kg: "40", rpe: null }]);
   await page.goBack();
   await expect(page.getByText("已完成 1 / 3 组")).toBeVisible();
   await button("撤销这句话").click();
-  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   await expect.poll(logs).toEqual([]);
   expect(writes).not.toContain("/api/ai/coach");
   expect(writes).not.toContain("/api/personal-records");
@@ -214,6 +214,8 @@ test("a slow reply can be stopped without replaying it or losing new typing, the
     await signIn(page); await page.getByRole("link", { name: "教练" }).click();
     await button("AI 对话").click();
     await expect(page.getByText("开启训练助手", { exact: true })).toBeInViewport();
+    await expect(button("同意并开启")).toBeInViewport({ ratio: 1 });
+    await expect(input).toHaveCount(0);await expect(button("发送")).toHaveCount(0);
     await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-disclosure.png" });
     await button("同意并开启").click();
     await button("上次训练做了什么？").click();
@@ -253,7 +255,7 @@ test("a slow reply can be stopped without replaying it or losing new typing, the
     await button("发送").click(); await expect(button("确认补录")).toBeVisible();
     await button("取消草稿").click(); await expect(turns.last()).toContainText("草稿已取消");
     await expect(button("确认补录")).toHaveCount(0);
-    await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+    await expect(page.getByTestId("coach-history-synced")).toBeVisible();
     await page.reload(); await expect(turns.last()).toContainText("草稿已取消");
     await expect(button("确认补录")).toHaveCount(0);
     await expect(page.getByText(/STALE_LATE_REPLY|INTERNAL_DETAIL_MUST_STAY_PRIVATE/)).toHaveCount(0);
