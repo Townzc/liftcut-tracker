@@ -7,7 +7,7 @@ const encoded = x => Buffer.from(JSON.stringify(x)).toString("base64url");
 const expires_at = Math.floor(Date.now() / 1000) + 3600;
 const token = encoded({ alg: "HS256", typ: "JWT" }) + "." + encoded({ sub, exp: expires_at }) + ".synthetic";
 const recipient = { id: "a".repeat(64), name: "DeepSeek", origin: "https://api.deepseek.com", model: "local-fixture" };
-const stats = { logins: 0, created: 0, undone: 0, replies: 0, unexpected: 0 };
+const stats = { logins: 0, today: 0, created: 0, undone: 0, replies: 0, unexpected: 0 };
 let entry;
 
 const server = createServer(async (req, res) => {
@@ -24,9 +24,10 @@ const server = createServer(async (req, res) => {
   try {
     if (method === "GET" && path === "/health") return json({ ready: true });
     if (method === "GET" && path === "/evidence") {
-      const ok = stats.logins === 1 && stats.created === 1 && stats.undone === 1 && stats.replies === 1 && !stats.unexpected;
+      const ok = stats.logins === 1 && stats.today >= 1 && stats.created === 1 && stats.undone === 1 && stats.replies === 1 && !stats.unexpected;
       return json(stats, ok ? 200 : 409);
     }
+    console.log(method, path);
     const auth = req.headers.authorization;
     if (method === "GET" && path === "/api/account/deletion") return json({ available: false });
     if (method === "GET" && path === "/api/ai/coach" && !auth) return json({ available: true, recipient });
@@ -43,7 +44,10 @@ const server = createServer(async (req, res) => {
     }
     if (auth !== "Bearer " + token || req.headers["x-workout-owner"] !== sub) return fail();
     if (path === "/api/coach/history") return json({ items: [], next: null });
-    if (method === "GET" && path === "/api/workout-sessions") return json({ days: [], session: null, previous: {} });
+    if (method === "GET" && path === "/api/workout-sessions") {
+      stats.today++;
+      return json({ days: [], session: null, previous: {} });
+    }
     if (method === "GET" && path === "/api/personal-records") return json(entry ? [entry] : []);
     const { id, action } = body, createdAt = new Date().toISOString();
     if (method === "POST" && path === "/api/personal-records" && id) {

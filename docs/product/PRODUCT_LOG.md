@@ -5,7 +5,8 @@
 - A compiled archive gave no evidence that an iPhone user could complete a first entry.
 - The public runner now boots a disposable simulator, runs the guide and Coach with a checksum-pinned Maestro CLI, then checks a warm account after relaunch.
 - A loopback-only synthetic API requires exactly one sign-in, save, undo and streamed reply. The test includes cancelling a draft and explicit consent. Screenshots expire in three days.
-- Locally checked Bash, YAML, Node, lint, typechecks, 68 mobile tests, both Hermes bundles and both embedded fixture markers.
+- A first iOS run passed the guide and signed in but stalled showing “Synced” with “Loading…”. Read Today on mount and on return, bound GETs to 15s and offer retry without a false empty plan or sync claim.
+- Locally checked Bash, YAML, Node, lint, typechecks, 70 mobile tests, both Hermes bundles, both embedded fixture markers and a first-read outage followed by retry and back navigation.
 - The same fixture passed a login-to-restart run in Chromium and WebKit. Native execution belongs to this PR's iOS job.
 - A separate main run failed before the browser suite with EADDRINUSE. Reserve both loopback fixture ports from automatic assignment on the disposable Linux runner. No occupied listener is reused and assertions stay intact.
 - No real login, external provider, EAS build, device signing or TestFlight. Recheck keyboard, email callbacks and network transitions on a signed iPhone.

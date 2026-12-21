@@ -26,6 +26,9 @@ name: New user exercises Coach in an isolated iOS simulator
 - inputText: "fixture1234"
 - pressKey: Enter
 - extendedWaitUntil:
+    visible: "Synced"
+    timeout: 20000
+- extendedWaitUntil:
     visible: "Open quick log"
     timeout: 20000
 - tapOn: "Open quick log"
@@ -65,6 +68,9 @@ name: New user exercises Coach in an isolated iOS simulator
 - launchApp:
     permissions:
       all: deny
+- extendedWaitUntil:
+    visible: "Synced"
+    timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
     timeout: 20000
