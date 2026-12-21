@@ -24,12 +24,12 @@ export function guideCopy(en: boolean, mobile: boolean) {
   const places = mobile ? en ? [
     ["Today", "Start a planned workout, log sets and time your rest."],
     ["Coach", "Log a set without a plan. With your consent, AI can review sessions and suggest changes."],
-    ["History", "Review your training calendar and muscle group volume."],
+    ["History", "See your calendar and muscle group volume, or check and undo individual entries."],
     ["Settings", "Change language or manage your account. Use the web for plans and PDF reports."],
   ] : [
     ["今日训练", "按计划开练，逐组记录，组间可以计时休息。"],
     ["教练", "没计划也能快速记录。同意后，可请 AI 复盘训练、提出调整建议。"],
-    ["历史", "查看训练日历和各肌群的训练量。"],
+    ["历史", "查看训练日历和肌群训练量，也能查找或撤销单独记录。"],
     ["设置", "切换语言、管理账号。制定计划和导出 PDF 请用网页版。"],
   ] : en ? [
     ["Home", "Open your plan, add an entry or review and undo recent entries."],

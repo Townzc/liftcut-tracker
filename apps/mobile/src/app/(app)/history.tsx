@@ -3,11 +3,12 @@ import { localDateAt } from "@liftcut/core/today";
 import { trainingCalendar, type CalendarDay } from "@liftcut/core/training-calendar";
 import type { WorkoutLog } from "@liftcut/core/types";
 import { getCalendars } from "expo-localization";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { z } from "zod";
 import { Button, Card } from "@/components/ui";
+import { PersonalHistory } from "@/components/personal-history";
 import { getJson } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
@@ -19,8 +20,29 @@ import { ownerRuntime } from "@/lib/owner-runtime";
 const logsSchema = z.array(z.looseObject({ date: z.string(), exercises: z.array(z.looseObject({ name: z.string(), completed: z.boolean(),
   recordedSets: z.number().optional() })) }));
 
-/** The web history charts on the phone: the same core functions over the same confirmed sets. */
 export default function History() {
+  const { session: auth } = useSession(), { t } = useI18n(), c = useColors();
+  const entries = useLocalSearchParams<{ view?: string }>().view === "entries";
+  if (!auth) return null;
+  return <View style={{ flex: 1 }} key={auth.user.id}>
+    <View style={styles.tabs}>
+      {(["plans", "entries"] as const).map(view => {
+        const selected = entries === (view === "entries");
+        return <Pressable key={view} accessibilityRole="button" accessibilityState={{ selected }}
+          onPress={() => router.setParams({ view })}
+          style={[styles.tab, { backgroundColor: selected ? c.primary : c.card }]}>
+          <Text style={{ color: selected ? c.onPrimary : c.text, fontSize: 16, fontWeight: "600" }}>
+            {t(view === "entries" ? "historyEntries" : "historyPlans")}
+          </Text>
+        </Pressable>;
+      })}
+    </View>
+    {entries ? <PersonalHistory auth={auth} /> : <PlanHistory />}
+  </View>;
+}
+
+/** Calendar volume only includes confirmed workouts. Standalone entries have a separate receipt list. */
+function PlanHistory() {
   const { session: auth } = useSession(), { t } = useI18n(), c = useColors();
   const [logs, setLogs] = useState<WorkoutLog[] | null>(null), [failed, setFailed] = useState(false);
   const [days, setDays] = useState<7 | 28>(7), [selected, setSelected] = useState<CalendarDay | null>(null);
@@ -73,6 +95,8 @@ export default function History() {
   </ScrollView>;
 }
 const styles = StyleSheet.create({
+  tabs: { flexDirection: "row", paddingHorizontal: 16, paddingTop: 8, gap: 6 },
+  tab: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   content: { padding: 16, gap: 16, paddingBottom: 48 },
   heading: { fontSize: 18, fontWeight: "600" },
   row: { flexDirection: "row", gap: 8 },
