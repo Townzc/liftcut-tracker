@@ -117,6 +117,14 @@ test("a visitor can preview the poster example and keep one confirmed fact local
   const draft = page.getByTestId("personal-draft");
   await send(page, "明天深蹲 40 公斤，8 次");
   await expect(draft).toHaveCount(0);
+  await send(page, "深蹲 40 公斤 3 组 8 次");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("请说清每组次数");
+  await expect(draft).toHaveCount(0);
+  await send(page, "深蹲 40 公斤，3 组，每组 8 次");
+  await expect(draft).toContainText("40 kg · 3 组 × 8 次");
+  await expect(draft).toContainText("RPE · —");
+  await draft.getByRole("button", { name: /取消/ }).click();
+  expect(await facts()).toHaveLength(0);
   await send(page, "深蹲 40 公斤，8 次");
   await expect(draft).toContainText("40 kg · 8 次 · — 组");
   await expect(draft).toContainText("RPE · —");

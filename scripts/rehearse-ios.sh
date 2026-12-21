@@ -46,4 +46,6 @@ xcrun simctl install "$udid" "$app"
   --debug-output "$RUNNER_TEMP/maestro-debug" tests/ci/ios-coach.yaml
 curl -sS --fail-with-body "$EXPO_PUBLIC_API_URL/evidence" -o "$out/events.json"
 cat "$out/events.json"
+echo
+grep '^Simulator timing ' "$RUNNER_TEMP/fixture.log"
 echo 'iOS simulator only. Guide, synthetic callback, replay rejection, login, quick log, undo, opt-in chat, restart and deletion recovery passed on loopback. No email, production data or model calls.' >> "$GITHUB_STEP_SUMMARY"

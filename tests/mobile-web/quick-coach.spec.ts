@@ -73,6 +73,52 @@ test("no plan or AI needed: review, change, cancel, confirm once, lose connectiv
   }
 });
 
+test("unclear totals need a correction, then three sets remain one confirmed standalone entry", async ({ page }) => {
+  await db.query("update training_plans set is_active=false where user_id=$1", [user]);
+  const sent: Sent[] = [], ids: string[] = [], chat: string[] = [];
+  await relay(page, sent);
+  page.on("request", r => {
+    if (r.method() !== "POST") return;
+    const path = new URL(r.url()).pathname;
+    if (path === "/api/personal-records") ids.push(r.postDataJSON().id);
+    if (["/api/ai/coach", "/api/coach/history", "/api/workout-commands", "/api/workout-sessions"].includes(path)) chat.push(path);
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const line = "深蹲 3 组，每组 8 次";
+  try {
+    await signIn(page);
+    await button("去快速记录").click();
+    const editor = page.getByLabel("快速记录内容");
+    await editor.fill("深蹲 3 组 8 次"); await button("预览记录").click();
+    await expect(page.getByText(/请说清每组次数/)).toBeVisible();
+    await expect(editor).toHaveValue("深蹲 3 组 8 次");
+    await expect(button("确认记录")).toHaveCount(0);
+    await editor.fill(line); await button("预览记录").click();
+    await expect(page.getByText("— kg · 3 组 × 8 次", { exact: true })).toBeVisible();
+    await expect(page.getByText("RPE · —", { exact: true })).toBeVisible();
+    await page.screenshot({ path: "node_modules/.cache/mobile-web/quick-per-set.png" });
+    expect(ids).toEqual([]);
+    await button("确认记录").dblclick();
+    await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+    expect(ids).toHaveLength(1);
+    const saved = await db.query("select request from personal_record_events where user_id=$1 and id=$2", [user, ids[0]]);
+    expect(saved.rows[0].request).toMatchObject({ text: line, entry: { kind: "exercise", exerciseName: "深蹲", weightKg: null, sets: 3, reps: 8, rpe: null } });
+    await button("查看单独记录").click();
+    const row = page.getByTestId(`entry-${ids[0]}`);
+    await expect(row).toContainText("— kg · 3 组 × 8 次");
+    await row.getByRole("button", { name: "撤销", exact: true }).click();
+    await row.getByRole("button", { name: "确认撤销", exact: true }).click();
+    await expect(row).toContainText("已撤销");
+    expect(ids).toHaveLength(2);
+    const history = await db.query("select parent_id from personal_record_events where user_id=$1 and id=$2", [user, ids[1]]);
+    expect(history.rows).toEqual([{ parent_id: ids[0] }]);
+    expect(chat).toEqual([]); expectBearerOnly(sent);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" });
+    await db.query("delete from personal_record_events where user_id=$1 and id=any($2)", [user, ids]);
+  }
+});
+
 test("a first-time user can find standalone records, retry a failed read and undo one after an offline restart", async ({ page }) => {
   test.setTimeout(75000);
   await db.query("update training_plans set is_active=false where user_id=$1", [user]);

@@ -15,7 +15,7 @@ import type { WorkoutOperation } from "@liftcut/core/workout-outbox";
 import { ExerciseReplacement } from "./exercise-replacement";
 import { useTrackerStore } from "@/store/use-tracker-store";
 import { answerDataQuestion } from "@/lib/agent-data";
-import { parsePersonalEntry, type PersonalRecord } from "@/lib/personal-records";
+import { needsPerSetReps, parsePersonalEntry, type PersonalRecord } from "@/lib/personal-records";
 import { toDateString } from "@/lib/date";
 import { usePersonalRecords } from "@/components/agent/personal-records-provider";
 import { EntryPreview, RecordSyncStatus } from "@/components/agent/personal-entry";
@@ -192,6 +192,9 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
             lines=[en?"Your full history could not be read. Connect and try again; a failed read does not mean you have no records.":"暂时无法读取完整记录，请联网后重试。读取失败不代表没有记录。"];
           }
         }
+      } else if (!active && needsPerSetReps(input)) {
+        reply="data";lines=[en?"Nothing saved. Include reps per set, for example “Squat 40 kg, 3 sets of 8 reps”."
+          :"还没保存。请说清每组次数，例如「深蹲 40 公斤，3 组，每组 8 次」。"];
       } else if (/午餐|早餐|晚餐|加餐|午饭|晚饭|早饭|breakfast|lunch|dinner|snack/i.test(input)) {
         reply="data";lines=[en?"No meal saved. To log something you ate, type ‘lunch rice’. Calories and protein are optional.":"没有保存饮食记录。吃过后可以直接发「午餐 鸡肉饭」，热量和蛋白质可以不填。"];
       } else if (/体重|腰围|饮食|蛋白质|weight|waist|protein/i.test(input)) {

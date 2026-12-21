@@ -1,13 +1,15 @@
 appId: com.liftcuttracker.app
 name: New user exercises Coach in an isolated iOS simulator
 ---
+# A hosted simulator can take over a minute to cold launch. Bound OS waits
+# separately. The fixture still rejects a confirmation exchange over 20 s.
 - launchApp:
     clearState: true
     permissions:
       all: deny
 - extendedWaitUntil:
     visible: "Sign in to LiftCut"
-    timeout: 30000
+    timeout: 120000
 - tapOn: "Getting started"
 - assertVisible: "Squat 40 kg x 8 reps"
 - tapOn: "Preview example"
@@ -37,7 +39,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - openLink: "${output.callback}"
 - extendedWaitUntil:
     visible: "^Open$|^Email confirmed.*"
-    timeout: 30000
+    timeout: 120000
 - runFlow:
     when:
       visible: "Open"
@@ -45,13 +47,13 @@ name: New user exercises Coach in an isolated iOS simulator
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "Email confirmed.*"
-    timeout: 20000
+    timeout: 120000
 - takeScreenshot: callback
 - stopApp
 - openLink: "${output.callback}"
 - extendedWaitUntil:
     visible: "^Open$|^This link is invalid.*"
-    timeout: 30000
+    timeout: 120000
 - runFlow:
     when:
       visible: "Open"
@@ -59,7 +61,7 @@ name: New user exercises Coach in an isolated iOS simulator
       - tapOn: "Open"
 - extendedWaitUntil:
     visible: "This link is invalid.*"
-    timeout: 20000
+    timeout: 120000
 - tapOn: "Return to sign-in"
 - tapOn:
     id: "sign-in-email"
@@ -77,10 +79,10 @@ name: New user exercises Coach in an isolated iOS simulator
 - tapOn: "Open quick log"
 - tapOn:
     id: "quick-log-input"
-- inputText: "Squat 40 kg x 8 reps"
+- inputText: "Squat 40 kg, 3 sets of 8 reps"
 - takeScreenshot: quick-keyboard
 - tapOn: "Preview entry"
-- assertVisible: "40 kg .* 8 reps .* sets"
+- assertVisible: "40 kg .* 3 sets × 8 reps"
 - takeScreenshot: quick-preview
 - tapOn: "Cancel"
 - assertVisible: "What did you do.*"
@@ -104,7 +106,7 @@ name: New user exercises Coach in an isolated iOS simulator
       all: deny
 - extendedWaitUntil:
     visible: "Today"
-    timeout: 45000
+    timeout: 120000
 - extendedWaitUntil:
     visible: "Synced"
     timeout: 20000
@@ -142,7 +144,7 @@ name: New user exercises Coach in an isolated iOS simulator
 # a fresh fixture read, the real sync state and the actionable entry point.
 - extendedWaitUntil:
     visible: "Today"
-    timeout: 45000
+    timeout: 120000
 - extendedWaitUntil:
     visible: "Synced"
     timeout: 20000
@@ -180,7 +182,7 @@ name: New user exercises Coach in an isolated iOS simulator
       all: deny
 - extendedWaitUntil:
     visible: "Retry verification and cleanup"
-    timeout: 20000
+    timeout: 120000
 - assertNotVisible: "Open quick log"
 - tapOn: "Retry verification and cleanup"
 - extendedWaitUntil:
@@ -192,4 +194,4 @@ name: New user exercises Coach in an isolated iOS simulator
       all: deny
 - extendedWaitUntil:
     visible: "Sign in to LiftCut"
-    timeout: 20000
+    timeout: 120000

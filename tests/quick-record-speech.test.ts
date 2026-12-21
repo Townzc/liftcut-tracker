@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePersonalEntry } from "@liftcut/core/personal-records";
+import { entryLines, needsPerSetReps, parsePersonalEntry } from "@liftcut/core/personal-records";
 import { parseWorkoutLog } from "@liftcut/core/workout-log-parser";
 
 test("only standalone entry accepts an exact exercise report without a session", () => {
@@ -21,6 +21,35 @@ test("only standalone entry accepts an exact exercise report without a session",
     "深蹲 40 公斤，8 次？", "深蹲 40 磅 8 次", "深蹲 40 8", "深蹲 40 kg 8 次，卧推 5 次", "深蹲 -40 kg 8 次",
     "深蹲 8.5 次", "腿举 8 次 RPE 11", "深蹲 1001 kg 8 次", "2026-12-22 深蹲8次", "深蹲 8 次没做", "深蹲 8 次还是 9 次",
     "没做深蹲 40kg 8次", "室友卧推 40kg 8次", "深蹲 20kg 3组 8次", "深蹲30kg 0次", "体重40kg8次"]) {
+    assert.equal(parsePersonalEntry(text, date, true), null, text);
+  }
+});
+
+test("standalone repeated reps require an explicit per-set phrase and remain one fact", () => {
+  const date = "2026-12-21";
+  const zh = { kind: "exercise", date, exerciseName: "深蹲", weightKg: 40, reps: 8, sets: 3, rpe: null } as const;
+  const english = { ...zh, exerciseName: "Squat" };
+  for (const text of ["深蹲 40 公斤，3 组，每组 8 次", "深蹲40kg做了3组每组8次", "记录深蹲４０千克３组每组８个。"]) {
+    assert.deepEqual(parsePersonalEntry(text, date, true), zh, text);
+    assert.equal(parsePersonalEntry(text, date, false), null, text); // Active workout keeps its own parser.
+    assert.equal(needsPerSetReps(text), false);
+  }
+  assert.deepEqual(parsePersonalEntry("Squat 40 kg, 3 sets of 8 reps", date, true), english);
+  assert.deepEqual(parsePersonalEntry("yesterday squat 3 sets of 8 reps", date, true),
+    { ...english, exerciseName: "squat", date: "2026-12-20", weightKg: null });
+  assert.deepEqual(parsePersonalEntry("卧推60公斤做了8次", date, true),
+    { ...zh, exerciseName: "卧推", weightKg: 60, sets: null });
+  assert.deepEqual(entryLines(zh, false), ["深蹲", "40 kg · 3 组 × 8 次", "RPE · —"]);
+  assert.deepEqual(entryLines(english, true), ["Squat", "40 kg · 3 sets × 8 reps", "RPE · —"]);
+  for (const text of ["深蹲40公斤3组8次", "Squat 40 kg, 3 sets, 8 reps"]) {
+    assert.equal(parsePersonalEntry(text, date, true), null);
+    assert.equal(needsPerSetReps(text), true);
+  }
+  for (const text of ["深蹲3组总共8次", "深蹲 40 kg 3×8", "深蹲3组每组8或9次", "深蹲3组每组8次最后一组6次",
+    "深蹲 3组 每组 8次，卧推 5次", "深蹲 0组 每组 8次", "深蹲 1.5组 每组 8次", "深蹲 101组 每组 8次",
+    "深蹲 3组 每组 0次", "深蹲 3组 每组 8.5次", "计划深蹲3组每组8次", "朋友深蹲3组每组8次",
+    "没做深蹲3组每组8次", "明天卧推60公斤做了8次", "深蹲3组每组8次？", "squat 3 sets of 8 reps tomorrow",
+    "I didn't squat 3 sets of 8 reps", "Squat 3 sets of 8-10 reps", "Squat 3 sets of 8 reps RPE 11"]) {
     assert.equal(parsePersonalEntry(text, date, true), null, text);
   }
 });
