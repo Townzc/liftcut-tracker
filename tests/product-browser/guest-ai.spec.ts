@@ -131,7 +131,8 @@ test("a visitor can preview the poster example and keep one confirmed fact local
     kind: "exercise", date: expect.any(String), exerciseName: "深蹲", weightKg: 40, reps: 8, sets: null, rpe: null,
   } })]);
   await send(page, "最近训练");
-  await expect(page.getByTestId("coach-turn").last()).toContainText("单独记录");
+  await expect(page.getByTestId("coach-turn").last()).toContainText("已保存 1 条单独记录，不计入训练场次");
+  await expect(page.getByTestId("coach-turn").last()).not.toContainText("0 次结束的训练");
   await expect(page.getByTestId("coach-turn").last()).toContainText("40 kg · 8 次");
   expect(writes.filter(url => /\/api\/(ai\/coach|personal-records|coach\/history|guest-import|workout-commands)/.test(url))).toEqual([]);
 });

@@ -5,6 +5,9 @@ import { useColors } from "@/lib/theme";
 import { WorkoutProvider } from "@/lib/workout";
 import { CoachHistoryProvider } from "@/lib/coach-history-context";
 
+// Direct links and restored routes need the same way back to Today as a tap.
+export const unstable_settings = { anchor: "index" };
+
 export default function AppLayout() {
   const { t } = useI18n(), c = useColors(), link = { color: c.text, fontSize: 16, padding: 8 };
   return <WorkoutProvider><CoachHistoryProvider><Stack screenOptions={{ headerStyle: { backgroundColor: c.background }, headerTintColor: c.text, headerShadowVisible: false, contentStyle: { backgroundColor: c.background } }}>

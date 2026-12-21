@@ -14,7 +14,7 @@ export default function Guide() {
   const guide = guideCopy(en, true), examples = guideExamples(en), sample = examples[selected];
   const ink = { color: c.text }, muted = { color: c.muted };
   const exit = () => router.canGoBack() ? router.back() : router.replace(session ? "/" : "/sign-in");
-  const finish = () => session ? router.replace("/coach?mode=quick") : exit();
+  const finish = () => session ? router.replace("/coach?mode=quick", { withAnchor: true }) : exit();
   return <SafeAreaView style={styles.fill}>
     <ScrollView key={step} contentContainerStyle={styles.content} testID="guide-page">
       <View style={styles.row}>

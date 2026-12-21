@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-21 — Stop a slow reply and correct a Coach draft
+
+- Mobile users had no way to recover a long request or correct a draft without retyping the message. Stop and timeout discard late replies. Edit protects unsent text and never auto-sends.
+- Show clear quota and connection errors, optional starters and the recipient at the top of consent. Restore back navigation after reloading a deep link.
+- A guest asking for recent training can now see the standalone entry they just saved, separately from session counts.
+- Locally passed 370 root and 72 mobile tests, types, lint (two prior warnings), Next build and both native bundle exports.
+- Passed 27 default mobile, 4 dual-gate, 10 beta Coach, 8 signup/recipient and 26 web browser cases with synthetic data. Inverse flag cases excluded.
+- Verified a local database quota refusal and a delayed reply, plus the QR and simulator rehearsals in Chromium and WebKit. No live model or signed device. Recheck mobile networks on TestFlight.
+
 ## 2026-12-21 — Find and undo entries after leaving Quick log
 
 - People without plans could not find a saved set in the workout calendar. History now separates individual entries from confirmed workout volume.

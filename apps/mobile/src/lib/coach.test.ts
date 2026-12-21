@@ -59,3 +59,35 @@ test("continuous review uses the shared contract and binds the conversation and 
   await assert.rejects(askCoach(auth, request, () => {}, undefined, response(reply).fetcher), /ACCOUNT_CHANGED/);
   await assert.rejects(askCoach(owner, request, () => {}, undefined, response({ ...reply, proposal: { kind: "unknown" } }).fetcher));
 });
+
+test("stopping before, during or after transport cannot expose a late result", async () => {
+  const before = new AbortController();
+  before.abort();
+  let sends = 0;
+  const never = (async () => { sends++; return new Promise<Response>(() => {}); }) as typeof fetch;
+  await assert.rejects(askCoach(auth, input, () => {}, before.signal, never), /CANCELLED/);
+  assert.equal(sends, 0);
+  const waiting = new AbortController();
+  const request = askCoach(auth, input, () => {}, waiting.signal, never);
+  waiting.abort();
+  await assert.rejects(request, /CANCELLED/);
+  assert.equal(sends, 1);
+
+  const running = new AbortController(), parts: string[] = [];
+  const wire = line({ type: "text", text: "草稿" }) + line({ type: "text", text: "过期" }) + result();
+  await assert.rejects(askCoach(auth, input, part => {
+    parts.push(part); running.abort();
+  }, running.signal, server(bytes(wire)).fetcher), /CANCELLED/);
+  assert.deepEqual(parts, ["草稿"]);
+});
+
+test("stop unblocks a stream that ignores cancellation and never returns its final chunk", { timeout: 2500 }, async () => {
+  const stop = new AbortController(), stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(bytes(line({ type: "text", text: "partial" }))[0]); },
+    cancel() { return new Promise<void>(() => {}); },
+  });
+  const response = askCoach(auth, input, text => {
+    assert.equal(text, "partial"); queueMicrotask(() => stop.abort());
+  }, stop.signal, async () => new Response(stream));
+  await assert.rejects(response, /CANCELLED/);
+});

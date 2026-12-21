@@ -184,3 +184,79 @@ test("a quick draft in an active workout uses the shared set queue with an undo 
   expect(writes).not.toContain("/api/personal-records");
   expectBearerOnly(sent);
 });
+
+test("a slow reply can be stopped without replaying it or losing new typing, then edited before retry", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  const errors: string[] = [], sent: Sent[] = [], posts: string[] = [], mutations: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("request", r => {
+    if (r.method() === "POST" && /\/api\/(personal-records|workout-commands|workout-sessions)/.test(r.url())) mutations.push(r.url());
+  });
+  await relay(page, sent);
+  let release = () => {};
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/ai/coach", async route => {
+    const req = route.request();
+    if (req.method() !== "POST") return route.fallback();
+    posts.push(req.postData()!);
+    const headers = { "access-control-allow-origin": "http://localhost:8099" };
+    if (posts.length === 1) {
+      await hold;
+      const result = { requestId: req.postDataJSON().id, message: "STALE_LATE_REPLY", provider: "fixture", model: "m", sources: [] };
+      return route.fulfill({ headers, contentType: "application/x-ndjson", body: JSON.stringify({ type: "result", result }) + "\n" });
+    }
+    if (posts.length === 2) return route.fulfill({ headers, status: 429, json: { error: "INTERNAL_DETAIL_MUST_STAY_PRIVATE" } });
+    return route.fallback();
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const input = page.getByLabel("发给训练助手"), turns = page.getByTestId("coach-turn");
+  try {
+    await signIn(page); await page.getByRole("link", { name: "教练" }).click();
+    await button("AI 对话").click();
+    await expect(page.getByText("开启训练助手", { exact: true })).toBeInViewport();
+    await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-disclosure.png" });
+    await button("同意并开启").click();
+    await button("上次训练做了什么？").click();
+    await expect(input).toHaveValue("上次训练做了什么？"); expect(posts).toHaveLength(0);
+    await button("发送").dblclick();
+    await expect.poll(() => posts.length).toBe(1);
+    await expect(button("停止")).toBeEnabled();
+    await input.fill("下一句话先不发");
+    await button("停止").click();
+    await expect(turns.last()).toContainText("已停止接收回复");
+    await expect(input).toHaveValue("下一句话先不发"); await expect(button("重新编辑")).toBeDisabled();
+    release();
+    await input.fill(""); await button("重新编辑").click();
+    await expect(input).toHaveValue("上次训练做了什么？");
+    expect(posts).toHaveLength(1);
+    await input.fill("换一条再试"); await button("发送").click();
+    await expect(turns.last()).toContainText("请求太频繁");
+    await expect(page.getByText(/STALE_LATE_REPLY|INTERNAL_DETAIL_MUST_STAY_PRIVATE/)).toHaveCount(0);
+    await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-retry.png" });
+    expect(JSON.parse(posts[1]).history).toEqual([]);
+    expect(JSON.parse(posts[1]).id).not.toBe(JSON.parse(posts[0]).id);
+    await button("重新编辑").click(); await expect(input).toHaveValue("换一条再试");
+    expect(posts).toHaveLength(2);
+    // Exercise the real streaming quota path independently of prior fixture turns.
+    await db.query("delete from coach_request_usage where user_id=$1", [user]);
+    await db.query("insert into coach_request_usage(id,user_id) select gen_random_uuid(),$1 from generate_series(1,6)", [user]);
+    await button("发送").click();
+    await expect(turns).toHaveCount(3); await expect(turns.last()).toContainText("请求太频繁");
+    expect((await db.query("select id from coach_request_usage where user_id=$1", [user])).rowCount).toBe(6);
+    await db.query("update coach_request_usage set created_at=now()-interval '2 minutes' where user_id=$1", [user]);
+    const phrase = "昨天早上秤了一下，是七十二点五公斤，帮我补上吧";
+    await input.fill(phrase); await button("发送").click();
+    await expect(turns.last()).toContainText("体重 · 72.5 kg");
+    await button("重新编辑").click(); await expect(input).toHaveValue(phrase);
+    await expect(button("确认补录")).toHaveCount(0); expect(posts).toHaveLength(4);
+    await button("发送").click(); await expect(button("确认补录")).toBeVisible();
+    await button("取消草稿").click(); await expect(turns.last()).toContainText("草稿已取消");
+    await expect(button("确认补录")).toHaveCount(0);
+    await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+    await page.reload(); await expect(turns.last()).toContainText("草稿已取消");
+    await expect(button("确认补录")).toHaveCount(0);
+    await expect(page.getByText(/STALE_LATE_REPLY|INTERNAL_DETAIL_MUST_STAY_PRIVATE/)).toHaveCount(0);
+    expect(posts).toHaveLength(5); expect(mutations).toEqual([]); expect(errors).toEqual([]);
+    expectBearerOnly(sent);
+  } finally { release(); }
+});

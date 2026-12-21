@@ -96,5 +96,17 @@ for (const locale of ["zh-CN", "en"] as const) test(`guide stays local and leads
   await page.goto("/");
   await button(zh ? "去快速记录" : "Open quick log").click();
   await expect(page.getByLabel(zh ? "快速记录内容" : "Quick log entry")).toHaveValue("");
+  const back = page.getByLabel(/(?:Go|,) back$/);
+  for (const path of ["/coach", "/history?view=entries", "/settings"]) {
+    await page.goto(path); await back.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(button(zh ? "去快速记录" : "Open quick log")).toBeVisible();
+  }
+  await page.goto("/guide");
+  await button(zh ? "预览示例" : "Preview example").click();
+  await button(zh ? "确认示例" : "Confirm example").click();
+  await button(zh ? "去快速记录" : "Open quick log").click();
+  await expect(page.getByLabel(zh ? "快速记录内容" : "Quick log entry")).toHaveValue("");
+  await back.click(); await expect(page).toHaveURL(/\/$/);
   expect(posts).toEqual([]); expect(errors).toEqual([]);
 });
