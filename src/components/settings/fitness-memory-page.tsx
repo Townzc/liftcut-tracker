@@ -4,6 +4,7 @@ import {useEffect,useState} from "react";
 import {useLocale} from "next-intl";
 import {ArrowLeft} from "lucide-react";
 import {usePersonalRecords} from "@/components/agent/personal-records-provider";
+import {CoachConsent,useCoachConsent} from "@/components/agent/coach-consent";
 import {Button} from "@/components/ui/button";
 import {RecordSyncStatus} from "@/components/agent/personal-entry";
 import {memoryFacts,type MemoryFact} from "@/lib/fitness-memory";
@@ -18,7 +19,7 @@ function label(f:MemoryFact,en:boolean){
   return key.success?preferenceLabel(key.data,en):f.metric;
 }
 export function FitnessMemoryPage(){
-  const en=useLocale()==="en",personal=usePersonalRecords();
+  const en=useLocale()==="en",personal=usePersonalRecords(),consent=useCoachConsent();
   const [remote,setRemote]=useState<MemoryFact[]>([]),[error,setError]=useState(false),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
   const [confirm,setConfirm]=useState<string|null>(null),[busy,setBusy]=useState(false);
   const [truncated,setTruncated]=useState(false);
@@ -33,9 +34,22 @@ export function FitnessMemoryPage(){
   const facts=personal.guest?memoryFacts(personal.records):remote;
   return <div className="mx-auto max-w-2xl space-y-6 pt-6" data-testid="fitness-memory">
     <Link href="/settings" className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4"/>{en?"Settings":"设置"}</Link>
-    <h1 className="text-3xl font-medium tracking-tight">{en?"Memory":"记忆"}.</h1>
-    <p className="text-sm leading-6 text-muted-foreground">{en?"Your latest confirmed measurements and fitness preferences, with their original dates. Earlier records remain queryable in Agent. A new chat does not erase them.":"这里显示最近确认的身体数据、动作重量和健身偏好，并保留原始日期. 更早的记录仍可向 Agent 按日期查询，新对话不会清空这些数据."}</p>
-    <p className="text-xs text-muted-foreground">{personal.guest?(en?"Saved on this browser. Sign in and confirm import for cloud storage.":"当前保存在本机. 登录并确认导入后可长期同步保存."):(en?"Saved to your account. Chat messages become memory only after you confirm an entry.":"记录保存在账号中. 聊天内容只有经你确认保存，才会成为记忆.")}</p>
+    <h1 className="text-2xl font-medium tracking-tight">{en?"Memory & AI":"记忆与 AI"}</h1>
+    <div className="divide-y rounded-2xl bg-muted/35 px-4 text-sm">
+      <details data-testid="coach-memory-scope">
+        <summary className="min-h-12 py-4 font-medium">{en?"Memory scope":"记忆范围"}</summary>
+        <div className="space-y-2 pb-4 leading-6 text-muted-foreground">
+          <p>{en?"AI uses the last six complete turns of this chat. Confirmed entries keep their dates and remain searchable in a new chat.":"AI 只参考当前对话最近六轮完整内容。已确认的记录按日期保存，换个对话也能查到。"}</p>
+          <p>{personal.guest
+            ? (en?"Guest chat resets on refresh. Records stay in this browser. Private browsing or clearing site data can erase them.":"访客对话刷新后清空。记录保存在本机，无痕浏览结束或清除网站数据可能导致记录丢失。")
+            : (en?"You can delete saved chats from History. This keeps confirmed records and plans.":"对话保存在账号中，可在历史对话中删除。已确认的记录和计划会保留。")}</p>
+        </div>
+      </details>
+      {consent.status?.available&&<div className="flex flex-wrap items-center justify-between gap-2 py-3">
+        <span>{en?"AI chat":"AI 对话"}</span><CoachConsent consent={consent}/>
+      </div>}
+    </div>
+    <h2 className="font-medium">{en?"Confirmed entries":"已确认的记录"}</h2>
     <RecordSyncStatus/>
     {truncated&&!personal.guest&&<p className="text-xs text-muted-foreground">{en?"Showing the first 100 latest facts. Ask Agent for a specific exercise to look further.":"先显示 100 项最新记忆. 可以向 Agent 指定动作名称，查询更多记录."}</p>}
     {loading&&!personal.guest?<p role="status">{en?"Loading…":"正在读取…"}</p>:error?<div role="alert"><p>{en?"Memory could not be loaded. This does not mean it is empty.":"暂时无法读取记忆，不代表没有记录."}</p><Button variant="outline" onClick={()=>setRefresh(x=>x+1)}>{en?"Retry":"重试"}</Button></div>:<div className="divide-y rounded-3xl bg-muted/30 px-5">

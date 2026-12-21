@@ -279,8 +279,10 @@
     --coach-chrome: 9.25rem;
     --coach-guest: 0px;
     --coach-pending: 0px;
-    max-height: calc(100dvh - var(--coach-chrome) - var(--coach-guest) - var(--coach-pending) - env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--coach-chrome) - var(--coach-guest) - var(--coach-pending) - env(safe-area-inset-bottom));
   }
+  /* Keep manual entry out of the second tap when a confirmed draft collapses. */
+  .coach-workspace[data-compact="true"] > [role="log"] { flex: 1 1 0; min-height: 6rem; max-height: none; }
   .coach-workspace[data-compact="true"] > :not([role="log"]) { flex-shrink: 0; }
   .coach-workspace[data-compact="true"][data-guest="true"] { --coach-guest: 2.5rem; }
   .coach-workspace[data-compact="true"][data-pending="true"] { --coach-pending: 3.5rem; }

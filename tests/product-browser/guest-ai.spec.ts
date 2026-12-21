@@ -1,3 +1,4 @@
+import { enableAI, reviewAI } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
@@ -12,6 +13,7 @@ test.afterAll(async()=>{await db.query("delete from coach_private.guest_ai_usage
 test("real guest API stream, confirmed local facts, login preview/import, new chat memory and confirmed undo",async({page})=>{
   test.setTimeout(90000);const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   await guest(page);
+  await reviewAI(page);
   await expect(page.getByTestId("coach-data-categories").getByRole("listitem")).toHaveCount(5); // Guests have no saved plans or settings to send.
   await page.getByRole("button",{name:"同意并开启",exact:true}).click();
   await expect(page.getByTestId("guest-quota")).toContainText("10/10");
@@ -36,7 +38,7 @@ test("real guest API stream, confirmed local facts, login preview/import, new ch
   await page.getByRole("button",{name:"确认同步",exact:true}).click();await expect(page.getByTestId("guest-import")).toHaveCount(0);
   await expect.poll(async()=>(await db.query("select id from personal_record_events where user_id=$1",[owner])).rowCount).toBe(3);
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("liftcut-guest-record-v1:")).length)).toBe(0);
-  await page.goto("/agent");await page.getByRole("button",{name:"同意并开启",exact:true}).click();await send(page,"你记住了什么 [guest-memory]");
+  await page.goto("/agent");await enableAI(page);await send(page,"你记住了什么 [guest-memory]");
   await expect(page.getByTestId("coach-turn").last()).toContainText("72.5 kg");await expect(page.getByTestId("coach-turn").last()).toContainText("50 kg");await expect(page.getByTestId("coach-turn").last()).toContainText("增肌");
   await page.getByRole("button",{name:"新对话",exact:true}).click();await send(page,"你记住了什么 [guest-memory]");await expect(page.getByTestId("coach-turn").last()).toContainText("72.5 kg");
   await page.goto("/settings/memory");const goal=page.getByTestId("memory-fact").filter({hasText:"增肌"});await goal.getByRole("button",{name:"撤销",exact:true}).click();
@@ -47,7 +49,7 @@ test("real guest API stream, confirmed local facts, login preview/import, new ch
 });
 
 test("guest quota rejection persists after reload, forged identities fail and account endpoints stay private",async({page})=>{
-  await guest(page);await page.getByRole("button",{name:"同意并开启",exact:true}).click();await expect(page.getByTestId("guest-quota")).toContainText("10/10");
+  await guest(page);await enableAI(page);await expect(page.getByTestId("guest-quota")).toContainText("10/10");
   await send(page,"你好");const used=(await db.query("select guest_id,network_hash from coach_private.guest_ai_usage order by created_at desc limit 1")).rows[0];
   await db.query("insert into coach_private.guest_ai_usage(request_id,guest_id,network_hash,created_at) select gen_random_uuid(),$1,$2,now()-interval '2 minutes' from generate_series(1,9)",[used.guest_id,used.network_hash]);
   await page.reload();await expect(page.getByTestId("guest-quota")).toContainText("0/10");await send(page,"你能做什么呀");await expect(page.getByTestId("coach-turn").last()).toContainText("今日访客试用额度已用完");
@@ -62,7 +64,7 @@ test("guest quota rejection persists after reload, forged identities fail and ac
 
 test("guest import recovers a lost response by receipt only, even after reloading on the account page",async({page})=>{
   await guest(page);
-  await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+  await enableAI(page);
   await send(page,"记录 2026-08-16 体重 72.5 公斤");
   await page.getByRole("button",{name:"确认补录",exact:true}).click();
   await expect(page.getByTestId("coach-turn").last()).toContainText("保存在本机");

@@ -1,3 +1,4 @@
+import { enableAI, disableAI } from "../agent-controls";
 import {test,expect} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
@@ -23,7 +24,7 @@ test("conversation context: visible approvals, tab switch, reload, correction, i
   await expect(page.getByLabel('发给训练助手',{exact:true})).toBeEnabled();await send('开始训练');
   await page.getByLabel('选择今天的训练日').selectOption(day);await page.getByRole('button',{name:'开始训练',exact:true}).click();
   await expect.poll(async()=>(await read())?.trainingPlanId).toBe(plan);await page.reload();
-  await page.getByRole('button',{name:'同意并开启',exact:true}).click();
+  await enableAI(page);
   // The fixture deliberately quotes the right numbers while dropping the goal
   // or the count. Neither provider response may produce a saveable single set.
   await page.evaluate(()=>{
@@ -73,8 +74,7 @@ test("conversation context: visible approvals, tab switch, reload, correction, i
   await page.screenshot({path:'node_modules/.cache/w1b/context-confirmed.png',fullPage:true});
   // After an extra set and a void, a user can switch off the model and still
   // correct the original set and finish without duplicate rows or a lost log.
-  await page.getByRole('button',{name:'对话选项'}).click();
-  await page.getByRole('button',{name:'关闭自然对话'}).click();
+  await disableAI(page);
   await send('更正 深蹲 第 1 组 7 次');
   await expect(page.getByTestId('coach-draft')).toContainText('5 → 7');
   expect(await read()).toEqual(final);

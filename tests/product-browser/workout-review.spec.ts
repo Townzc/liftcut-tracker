@@ -1,3 +1,4 @@
+import { enableAI } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
@@ -8,7 +9,7 @@ const db=new Pool({connectionString:process.env.W1B_TEST_DATABASE_URL}),owner="1
 async function login(page:Page){
   await page.goto("/login");await page.locator("#email").fill("p1-fixture@example.invalid");await page.locator("#password").fill("p1-fixture-password");
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.getByRole("navigation").getByRole("link",{name:"Agent",exact:true}).click();
-  await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+  await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await enableAI(page);
 }
 async function planThroughLedger(page:Page){
   await page.getByLabel("发给训练助手",{exact:true}).fill("生成训练计划 [training-plan]");await page.getByRole("button",{name:"发送",exact:true}).click();

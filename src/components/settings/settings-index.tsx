@@ -9,7 +9,7 @@ export function SettingsIndex(){
   const en=useLocale()==="en",{profile,user,authMode}=useAuth();
   const name=authMode==="guest"?(en?"Guest":"访客"):profile?.displayName||user?.email?.split("@")[0]||"LiftCut";
   const groups=[[
-    {href:"memory",icon:NotebookPen,title:en?"Memory":"记忆",description:en?"Confirmed measurements and preferences":"已确认的数据与健身偏好"},
+    {href:"memory",icon:NotebookPen,title:en?"Memory & AI":"记忆与 AI"},
     {href:"profile",icon:Dumbbell,title:en?"Training & nutrition":"训练与饮食偏好"},
     {href:"preferences",icon:SlidersHorizontal,title:en?"Appearance & language":"外观与语言"},
   ],[

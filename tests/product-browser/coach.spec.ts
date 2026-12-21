@@ -149,7 +149,7 @@ test("a draft becomes stale after another page records; lost confirmation respon
   expect((await retry).postData()).toBe(item.bodyJson);
   expect((await read(page)).session!.sets.map(s=>s.reps)).toEqual([10,7]);
   expect((await db.query("select * from workout_commands where id=$1",[JSON.parse(item.bodyJson).id])).rowCount).toBe(1);
-  await page.getByRole("link",{name:"和训练助手聊聊"}).click();await synced(page);
+  await page.getByRole("navigation").getByRole("link",{name:"Agent",exact:true}).click();await synced(page);
   await expect(page.getByTestId("coach-turn")).toHaveCount(turnCount);await send(page,"查看回执");await expect(page.getByTestId(`receipt-${JSON.parse(item.bodyJson).id}`)).toContainText("已保存");
 });
 
@@ -178,7 +178,10 @@ test("IME and multiline input never auto-submit; flag, account isolation and Eng
   await page.goto("/settings/account");
   await signOutFromSettings(page);
   await login(page,"offline-second@example.invalid");await page.goto("/coach");await synced(page);await expect(page.getByTestId("coach-turn")).toHaveCount(0);
-  await expect(page.getByLabel("发给训练助手",{exact:true})).toHaveValue("");await send(page,"开始训练");await expect(page.getByRole("button",{name:"开始训练",exact:true})).toBeDisabled();
+  await expect(page.getByLabel("发给训练助手",{exact:true})).toHaveValue("");await send(page,"开始训练");
+  await expect(page.getByTestId("conversation-workout").getByRole("link",{name:"管理计划"})).toHaveAttribute("href","/plan");
+  await expect(page.getByRole("button",{name:"开始训练",exact:true})).toHaveCount(0);
+  await expect(page.getByLabel("选择今天的训练日")).toHaveCount(0);
   await page.goto("/settings/preferences");await page.getByRole("combobox").filter({hasText:"中文"}).click();await page.getByRole("option",{name:"English",exact:true}).click();
   // The local Auth HTTP fixture returns zh-CN on hard reload; use the real SPA preference switch.
   await page.getByRole("link",{name:"Agent",exact:true}).click();

@@ -1,3 +1,4 @@
+import { enableAI } from "../agent-controls";
 import {test,expect,type Page} from "@playwright/test";
 import {Pool} from "pg";
 import {trainingFixture,nutritionFixture} from "../fixtures/coach-plans";
@@ -8,7 +9,7 @@ const origin={Origin:"http://localhost:3103"};
 async function login(page:Page,email="p1-fixture@example.invalid"){
   await page.goto("/login");await page.locator("#email").fill(email);await page.locator("#password").fill("p1-fixture-password");
   await page.getByRole("button",{name:"登录",exact:true}).click();await page.waitForURL(/\/(?:onboarding)?$/);await page.getByRole("navigation").getByRole("link",{name:"Agent",exact:true}).click();
-  await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await page.getByRole("button",{name:"同意并开启",exact:true}).click();
+  await expect(page.getByLabel("发给训练助手",{exact:true})).toBeEnabled();await enableAI(page);
 }
 async function review(page:Page){if(!await page.getByRole("dialog").isVisible())await page.getByRole("button",{name:"查看方案",exact:true}).click();await expect(page.getByRole("dialog")).toBeVisible();}
 async function send(page:Page,text:string){if(await page.getByRole("dialog").isVisible())await page.keyboard.press("Escape");const n=await page.getByTestId("coach-turn").count();await page.getByLabel("发给训练助手",{exact:true}).fill(text);await page.getByRole("button",{name:"发送",exact:true}).click();await expect(page.getByTestId("coach-turn")).toHaveCount(n+1);await expect(page.getByTestId("coach-turn").last()).toHaveAttribute("aria-busy","false",{timeout:30000});}

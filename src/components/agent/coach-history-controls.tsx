@@ -11,8 +11,8 @@ export function CoachHistoryControls({en,locked,beforeChange}:{en:boolean;locked
   const {owner}=usePersonalRecords();
   const [open,setOpen]=useState(false),[deleteId,setDeleteId]=useState<string|null>(null);
   return <>
-    {owner&&<Button variant="ghost" size="icon" aria-label={en?"Chat history":"历史对话"} onClick={()=>{setOpen(true);void history.refreshList();}}><History className="size-5"/></Button>}
-    <Button variant="ghost" size="icon" disabled={locked} aria-label={en?"New conversation":"新对话"} onClick={()=>{beforeChange();history.newConversation();}}><Plus className="size-5"/></Button>
+    {owner&&<Button variant="ghost" size="icon" className="size-11" aria-label={en?"Chat history":"历史对话"} onClick={()=>{setOpen(true);void history.refreshList();}}><History className="size-5"/></Button>}
+    <Button variant="ghost" size="icon" className="size-11" disabled={locked} aria-label={en?"New conversation":"新对话"} onClick={()=>{beforeChange();history.newConversation();}}><Plus className="size-5"/></Button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogTitle>{en?"Chat history":"历史对话"}</DialogTitle>
       <DialogDescription>{en?"Saved to your account. Open a conversation to continue it.":"对话保存在你的账号中，打开后可以继续聊."}</DialogDescription>
       <div className="max-h-[55dvh] space-y-1 overflow-y-auto" data-testid="coach-history-list">{snapshot.threads.map(chat=><div key={chat.id} className="flex items-center gap-1 rounded-xl hover:bg-muted">

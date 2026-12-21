@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowUp, Ellipsis, MessageCircle, Plus, Square, X } from "lucide-react";
+import { ArrowUp, MessageCircle, Plus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { TodayData } from "@liftcut/core/today";
 import { coachIntent } from "@/lib/coach-conversation";
@@ -18,7 +18,7 @@ import { answerDataQuestion } from "@/lib/agent-data";
 import { parsePersonalEntry, type PersonalRecord } from "@/lib/personal-records";
 import { toDateString } from "@/lib/date";
 import { usePersonalRecords } from "@/components/agent/personal-records-provider";
-import { EntryPreview } from "@/components/agent/personal-entry";
+import { EntryPreview, RecordSyncStatus } from "@/components/agent/personal-entry";
 import { fetchUserDataBundle } from "@/services/data-repository";
 import { COACH_CONSENT_VERSION, conversationHistory, type CoachStatus, type CoachResponse, type CoachSource } from "@/lib/coach-model";
 import { CoachSources } from "@/components/agent/coach-sources";
@@ -29,9 +29,9 @@ import type { CoachTurn } from "@/lib/coach-history";
 import { CoachHistoryControls } from "@/components/agent/coach-history-controls";
 import {activeGuestFacts} from "@/lib/guest-records";
 import {ensureGuestSession} from "@/lib/guest-client";
-import { MODEL_DATA } from "@liftcut/core/model-data";
+import { CoachConsent, useCoachConsent } from "@/components/agent/coach-consent";
 import {ownerLifecycle} from "@/lib/owner-lifecycle";
-import { useRecipientConsent, recipientNotice } from "@/components/agent/use-recipient-consent";
+import { recipientNotice } from "@/components/agent/use-recipient-consent";
 
 type Reply = CoachTurn["reply"];
 type Props = {data: TodayData; busy: boolean; pendingCount: number; submit: (p: WorkoutOperation) => Promise<boolean>; workoutPanel?:ReactNode; receiptsPanel?:ReactNode; onPlanApplied?:()=>void;initialStatus?:CoachStatus};
@@ -44,10 +44,9 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
     personalProposal,setPersonalProposal,resolveText,setResolveText,replace,setReplace}=memory;
   const personal = usePersonalRecords(), en = locale === "en";
   const [guestQuota,setGuestQuota]=useState<{remaining:number;limit:number}|null>(null);
-  const [optionsOpen,setOptionsOpen]=useState(false),[panel,setPanel]=useState<"workout"|"receipts"|null>(null);
-  const consentKey=personal.owner?`liftcut-coach-consent:${personal.owner}`:personal.guest?"liftcut-coach-consent:guest":null;
-  const consent = useRecipientConsent(consentKey, initialStatus);
-  const { status: modelStatus, enabled: modelEnabled, error: consentError, recipient } = consent;
+  const [panel,setPanel]=useState<"workout"|"receipts"|null>(null);
+  const consent = useCoachConsent(initialStatus);
+  const { status: modelStatus, enabled: modelEnabled } = consent;
   const transcript = useRef<HTMLDivElement>(null);
   const followStream=useRef(true);
   const session = data.session, active = session?.status === "active" ? session : null;
@@ -71,10 +70,6 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
     void ensureGuestSession(controller.signal).then(setGuestQuota).catch(()=>{});
     return()=>controller.abort();
   },[personal.guest,modelEnabled,modelStatus?.available]);
-  function toggleModel(enabled:boolean){
-    if(personal.owner&&!ownerLifecycle.active(personal.owner))return;
-    if(consent.setEnabled(enabled)&&!enabled){modelRequest.current?.abort();closeDraft();}
-  }
   const update = (id: string, reply: Reply) => setTurns(xs => xs.map(x => x.id === id ? {...x, reply,
     lines:reply==="queued"||reply==="personalQueued"?undefined:x.lines} : x));
   function closeDraft() {
@@ -109,7 +104,7 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
       // Counting the legacy snapshot as well would double meals and trends.
       const answer=answerDataQuestion(input,personal.guest?{...snapshotData,bodyMetricLogs:[],foodLogs:[]}:snapshotData,personal.records,active,en,new Date(),personal.owner??undefined);
       if(/^(?:开始(?:今天的|本次)?训练|我要开始训练|开始练|start (?:a |my )?workout)[。.!?？]*$/i.test(input.trim())){
-        reply="data";setPanel("workout");lines=[workoutPanel?(active?(en?"Your current workout is ready below.":"这是你的本次训练."):(en?"Choose a day and confirm to start.":"选择这次要练的安排，确认后开始.")):(en?"Sign in to start a workout.":"登录后就可以开始训练.")];
+        reply="data";setPanel("workout");lines=[workoutPanel?tt("title"):(en?"Sign in to start a workout.":"登录后就可以开始训练。")];
       }else if(localIntent.kind==="receipts"&&receiptsRequest){
         reply="data";setPanel("receipts");lines=[en?"Here are your saved changes and receipts.":"这是已保存的修改和回执."];
       }else if (entry) {
@@ -271,25 +266,32 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
       </div>
     </div>;
   }
-  const compact = turns.length > 0 && !panel && !planRun && !resolveText && !replace && !working;
+  const chatNeedsSync = snapshot.error || snapshot.sync === "offline" || snapshot.sync === "error";
+  const compact = !panel && !planRun && !resolveText && !replace;
   return <section className="space-y-4" aria-label={t("conversation")} data-testid="coach-conversation">
     <div className="coach-workspace flex flex-col gap-3" data-compact={compact} data-guest={personal.guest} data-pending={pendingCount > 0}>
     <div className="flex items-center justify-between pt-1"><h1 className="text-lg font-medium">Agent</h1><div className="flex items-center gap-1">
       <CoachHistoryControls en={en} locked={locked} beforeChange={()=>{closeDraft();setPlanRun(null);setPlanRunId(undefined);setPanel(null);}}/>
-      <Button variant="ghost" size="icon" aria-label={en?"Conversation options":"对话选项"} aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Ellipsis className="size-5"/></Button></div></div>
-    {!turns.length && <div className="py-6 text-center sm:py-12">
+    </div></div>
+    {!turns.length && <div className="grid flex-1 content-center py-6 text-center">
       <MessageCircle className="mx-auto mb-6 size-7" strokeWidth={1.4} />
       <h2 className="text-2xl font-medium tracking-tight sm:text-3xl">{en?"What's on your mind?":"今天想聊点什么？"}</h2>
-      <p className="mt-4 text-sm text-muted-foreground">{en?"Your records, workouts and meals. All here.":"查记录、记变化、安排训练和饮食。"}</p>
     </div>}
+    {personal.owner&&<div role="status" className={chatNeedsSync?"flex items-center justify-center gap-2 text-xs text-muted-foreground":"sr-only"}>
+      <span data-testid="coach-sync-status">{chatNeedsSync?(en?"Chat not synced":"对话尚未同步"):
+        !turns.length?"":snapshot.sync==="saved"?(en?"Chat synced":"对话已同步"):snapshot.sync==="saving"?(en?"Saving chat…":"对话同步中…"):""}</span>
+      {chatNeedsSync&&<Button variant="ghost" size="sm" onClick={()=>void history.flush()}>{en?"Retry":"重试同步"}</Button>}
+    </div>}
+    <RecordSyncStatus/>
     {snapshot.older&&<Button variant="ghost" size="sm" disabled={locked} onClick={()=>{followStream.current=false;void history.older();}}>{en?"Earlier messages":"查看更早的消息"}</Button>}
     <div ref={transcript} onScroll={e=>{const el=e.currentTarget;followStream.current=el.scrollHeight-el.scrollTop-el.clientHeight<64;}} className="max-h-[60dvh] space-y-5 overflow-y-auto overscroll-contain px-1 py-1 empty:hidden" role="log" aria-label={t("messages")} aria-live="polite" aria-relevant="additions text">
       {turns.map(turn => <div key={turn.id} className="space-y-2" data-testid="coach-turn" aria-busy={!!turn.pending}>
         <div className="ml-auto w-fit max-w-[85%] rounded-3xl bg-muted px-5 py-3 text-sm"><p className="whitespace-pre-wrap break-words">{turn.text}</p></div>
         <div className="mr-1 py-2 text-sm leading-6">
           <p className="mb-3 text-xs font-medium">Agent <span className="ml-2 font-normal text-muted-foreground">{turn.model?`${en?"AI generated":"AI 生成"} · ${turn.model}`:new Date(turn.at).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}</span></p>
-          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿。如需保存，请重新发送并确认。"}</p>:turn.reply === "data" || ((turn.reply==="draft"||turn.reply==="personal")&&turn.lines?.length) ? null : turn.reply === "personal" ? <p>{en?"Here's your entry. Confirm to save it.":"整理好了，确认一下就能记入你的数据。"}</p>
-            : turn.reply === "personalQueued" ? <p>{personal.guest?(en?"Saved on this device. Sign in to sync to your account.":"已确认并保存在本机. 登录后可同步到账号."):(en?"Queued. Check sync status and the receipt below.":"已加入补录队列，保存状态和回执会显示在下方。")}</p>
+          {(turn.reply==="personal"&&personalProposal?.turnId!==turn.id)||(turn.reply==="draft"&&proposal?.turnId!==turn.id)?<p>{en?"This is an earlier draft. Resend your request for a fresh confirmation card; viewing history never applies it.":"这是历史草稿。如需保存，请重新发送并确认。"}</p>:
+            turn.reply === "data" || turn.reply === "personal" || (turn.reply==="draft"&&turn.lines?.length) ? null
+            : turn.reply === "personalQueued" ? <p>{personal.guest?(en?"Saved on this device.":"已保存在本机。"):(en?"Entry submitted.":"已提交补录。")}</p>
             : <p>{turn.reply === "clarify" ? ts(`clarify.${turn.reason}`) : t(`replies.${turn.reply}`)}</p>}
           {!(turn.reply==="personal"&&personalProposal?.turnId!==turn.id||turn.reply==="draft"&&proposal?.turnId!==turn.id)&&turn.lines?.map((line, i) => <p className="mt-1 whitespace-pre-wrap break-words" key={i}>{line}</p>)}
           {turn.pending&&<span className="inline-block size-1.5 animate-pulse rounded-full bg-foreground motion-reduce:animate-none" aria-hidden="true"/>}
@@ -299,7 +301,6 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
           {proposal?.turnId === turn.id && draftView(proposal)}
           {personalProposal?.turnId === turn.id && <div className="mt-3 space-y-4 rounded-2xl border p-4" data-testid="personal-draft">
             <EntryPreview entry={personalProposal.command.entry} />
-            {personalProposal.command.entry.kind==="food"&&(personalProposal.command.entry.calories===null||personalProposal.command.entry.protein===null)&&<p className="text-xs text-muted-foreground">{en?"Unreported nutrients stay blank.":"未提供的营养数据会留空。"}</p>}
             <div className="flex flex-wrap gap-2"><Button disabled={locked || !personal.canWrite || !!personal.pending.length} onClick={async()=>{
               if(flight.current)return;flight.current=true;setWorking(true);
               try{if(await personal.submit(personalProposal.command)){update(turn.id,"personalQueued");setPersonalProposal(null);}}finally{flight.current=false;setWorking(false);}
@@ -328,43 +329,16 @@ export function CoachConversation({data, busy, pendingCount, submit,workoutPanel
           <option value="">{ts("fromText")}</option>{active.prescription.exercises.map(e => <option key={e.id} value={e.id}>{exerciseLabel(e.name, locale)}</option>)}
         </select></label>}
       <label className="sr-only" htmlFor="coach-input">{t("input")}</label>
-      <textarea id="coach-input" rows={2} className="block min-h-14 w-full resize-y bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-none" value={text} maxLength={400} disabled={locked}
-        onChange={e => setText(e.target.value)} placeholder={en?"Ask about data, record an entry, or adjust a plan":"查数据、补记录，或告诉我想怎么调整计划"} onKeyDown={e => {
+      <textarea id="coach-input" rows={2} className="block min-h-14 w-full resize-none sm:resize-y bg-transparent px-1 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-none" value={text} maxLength={400} disabled={locked}
+        onChange={e => setText(e.target.value)} placeholder={en?"Ask a question or log an entry":"问问题、记训练或饮食"} onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {e.preventDefault(); void send();}
         }} />
-      <div className="flex items-center justify-between gap-3"><Link href="/" className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-muted-foreground"><Plus className="size-4" />{en?"Manual entry":"手动补录"}</Link>
-        <Button type="submit" className="size-11 rounded-full" aria-label={t(working ? "working" : "send")} disabled={locked || !text.trim()}><ArrowUp className="size-5" /></Button></div>
+      <div className="flex flex-wrap items-center gap-2"><Link href="/" className="flex min-h-11 items-center gap-1 px-1 text-xs text-muted-foreground"><Plus className="size-4" />{en?"Manual entry":"手动补录"}</Link>
+        {!modelEnabled&&<CoachConsent consent={consent} locked={locked}/>}
+        {personal.guest&&modelEnabled&&guestQuota&&<span className="text-xs text-muted-foreground" data-testid="guest-quota">
+          <span className="sr-only">{en?"Guest AI requests left today":"访客今日 AI 剩余次数"}</span> AI {guestQuota.remaining}/{guestQuota.limit}</span>}
+        <Button type="submit" className="ml-auto size-11 rounded-full" aria-label={t(working ? "working" : "send")} disabled={locked || !text.trim()}><ArrowUp className="size-5" /></Button></div>
     </form>
-    <p className="text-center text-[11px] leading-5 text-muted-foreground">{pendingCount ? tt("outbox.pending",{count:pendingCount}) : modelEnabled&&modelStatus?.available?
-      en?"AI can make mistakes. Check sources and confirm changes.":"AI 可能出错，请核对后确认。":
-      en?"Data mode · uses saved records and explicit numbers.":"数据模式 · 仅用明确数值。"}
-      {personal.guest&&guestQuota&&<span className="ml-2" data-testid="guest-quota">{en?`Guest trial · ${guestQuota.remaining}/${guestQuota.limit} left today`:`访客试用 · 今日剩余 ${guestQuota.remaining}/${guestQuota.limit} 次`}</span>}
-      {personal.guest&&<Link href="/login" className="ml-2 underline underline-offset-4">{en?"Sign in to sync":"登录同步"}</Link>}
-      {personal.owner&&turns.length>0&&<span className="ml-2" data-testid="coach-sync-status">{snapshot.sync==="saved"?(en?"Chat synced":"对话已同步"):snapshot.sync==="saving"?(en?"Saving chat…":"对话同步中…"):snapshot.sync==="offline"||snapshot.sync==="error"?(en?"Chat not synced":"对话尚未同步"):""}</span>}
-      <button className="ml-2 underline underline-offset-4" onClick={()=>setOptionsOpen(!optionsOpen)}>{en?"Memory scope":"记忆范围"}</button></p>
     </div>
-    {snapshot.error&&<p role="status" className="text-center text-xs text-muted-foreground">{en?"Chat sync needs attention. Your records have not been changed.":"对话同步暂未完成. 已有业务记录不受影响."}<Button variant="ghost" size="sm" onClick={()=>void history.flush()}>{en?"Retry":"重试同步"}</Button></p>}
-    {optionsOpen&&<div className="space-y-2 rounded-2xl border p-4 text-xs leading-6 text-muted-foreground" data-testid="coach-memory-scope">
-      <p>{personal.owner?(en?"Chat history is saved to your account. Switching tabs keeps the current answer running; refreshing restores saved messages. Earlier chats from before this feature cannot be recovered.":"聊天记录会保存到你的账号. 切换页面时当前回复会继续，刷新可恢复已保存的消息. 本功能上线前未保存的旧对话无法找回."):
-        (en?"Guest mode queries only records saved in this browser. Guest chat lasts for this page session and resets on refresh. Private browsing or clearing site data can erase local records; sign in for cloud storage.":"访客模式只查询当前浏览器的本机记录. 访客聊天仅在本次页面会话内保留，刷新会清空. 无痕浏览结束或清除网站数据可能丢失本机记录，长期保存请登录同步.")}</p>
-      <p>{en?"AI uses the six latest complete turns in the selected conversation. This is not a retention limit for records. Confirmed measurements, meals and workouts keep their dates and are queried afresh, even months later or in a new conversation. Other chats and incomplete replies are excluded from model context.":"AI 使用当前对话最近六轮完整内容，这是上下文长度，不是数据保存期限. 已确认的身体、饮食和训练数据按日期独立保存，即使几个月后或开启新对话，也会重新查询. 其他对话和未完成回复不会自动进入模型上下文."}</p>
-      <p>{en?"A number mentioned in chat is not automatically a saved record. Review and confirm an entry, then check its saved receipt. If the requested date has no record, Agent will say so rather than infer it from today's weight or a goal.":"聊天中提到数字，不等于已保存为记录. 补录要先核对并确认，以已保存回执为准. 所问日期没有记录就会说明，不会用现在的体重或目标值推测."}</p>
-      <p>{en?"Opening history never confirms a change. Use New conversation to start without the old chat context.":"查看历史不会确认任何修改. 点击新对话，就会从新的聊天上下文开始."}</p>
-      <Link href="/settings/memory" className="inline-block underline underline-offset-4">{en?"View confirmed memory":"查看已确认的记忆"}</Link>
-    </div>}
-    {modelStatus?.available&&personal.canWrite&&(!modelEnabled||optionsOpen)&&<section className="text-xs text-muted-foreground" data-testid="coach-consent">
-      <p className="py-2">{modelEnabled?(en?"AI conversation settings":"AI 对话设置"):(en?"Enable natural conversation":"开启自然对话")}</p>
-      <div className="mt-2 space-y-3 rounded-2xl border p-4 leading-6">
-        {/* What is sent is rendered from the same list that filters record reads (plan rule 3). */}
-        <p className="break-words">{recipient ? (en ? `AI recipient: ${recipient.name} · ${recipient.origin} · ${recipient.model}. Only the information needed from these categories is sent:` : `AI 接收方：${recipient.name} · ${recipient.origin} · ${recipient.model}. 只发送回答所需的下列内容：`) : (en ? "The AI recipient is not verified. Local records and history remain available." : "AI 接收方尚未核验. 本机记录和历史仍可使用.")}</p>
-        <ul className="list-disc space-y-1 pl-5" data-testid="coach-data-categories">
-          {MODEL_DATA.filter(c=>!personal.guest||!c.accountOnly).map(c=><li key={c.id}>{en?c.en:c.zh}</li>)}
-        </ul>
-        <p>{personal.guest?(en?"Confirmed data stays in this browser until you sign in and confirm import. Guest chat is not saved to a cloud account. Up to 10 AI requests daily (UTC), subject to shared service limits; failed attempts may count. Private browsing or clearing site data can erase local data.":"确认的数据先保存在当前浏览器，登录并确认导入后才同步账号；访客聊天不保存到云端账号。每日最多 10 次 AI 请求（UTC 重置），另有服务总量限制，失败的请求也可能计入。无痕浏览结束或清除网站数据可能丢失本机数据。")
-          :en?"Chat history is saved to your account and can be viewed or deleted from History. Entries are saved only after confirmation, with the original request and quoted values. Deleting chat does not delete confirmed records, plans or approval receipts.":"聊天记录保存在你的账号中，可从历史对话查看或删除。补录仍需你确认后才会保存，并保留该次原话和采用的数值片段。删除聊天不会删除已确认的记录、计划和回执。"}</p>
-        <div className="flex flex-wrap gap-2"><Button size="sm" variant={modelEnabled?"outline":"default"} disabled={locked||!recipient} onClick={()=>{toggleModel(!modelEnabled);setOptionsOpen(false);}}>{modelEnabled?(en?"Turn off natural conversation":"关闭自然对话"):(en?"Agree & enable":"同意并开启")}</Button></div>
-        {consentError&&<p role="status">{en?"Your choice could not be saved in this browser.":"无法在此浏览器保存你的选择，请检查存储权限。"}</p>}
-      </div>
-    </section>}
   </section>;
 }

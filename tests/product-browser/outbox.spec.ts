@@ -73,7 +73,9 @@ test("fresh real-account bootstrap never sends demo plans or observed health rec
     if(url.pathname.startsWith("/rest/v1/") && !["GET","HEAD","OPTIONS"].includes(r.method()))writes.push(url.pathname);
   });
   await login(page,"offline-second@example.invalid");await page.goto("/today");await synced(page);
-  await expect(page.getByRole("button",{name:"开始训练",exact:true})).toBeDisabled();
+  await expect(page.getByTestId("start-session-panel").getByRole("link",{name:"管理计划"})).toHaveAttribute("href","/plan");
+  await expect(page.getByRole("button",{name:"开始训练",exact:true})).toHaveCount(0);
+  await expect(page.getByLabel("选择今天的训练日")).toHaveCount(0);
   expect(writes.filter(path=>!path.endsWith("/profiles") && !path.endsWith("/user_settings"))).toEqual([]);
   const data=await (await page.request.get("/api/workout-sessions")).json();
   expect(data.days).toEqual([]);expect(data.session).toBeNull();expect(data.receipts).toEqual([]);

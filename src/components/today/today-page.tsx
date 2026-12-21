@@ -15,7 +15,7 @@ import { ExerciseReplacement, ReplacementReceipts } from "./exercise-replacement
 import { CoachConversation } from "./coach-conversation";
 import { WorkoutReview } from "./workout-review";
 import { exerciseCatalog, exerciseLabel } from "@liftcut/core/exercise-catalog";
-import { PersonalReceipts, RecordSyncStatus } from "@/components/agent/personal-entry";
+import { PersonalReceipts } from "@/components/agent/personal-entry";
 import { usePersonalRecords } from "@/components/agent/personal-records-provider";
 import { SetHistory } from "./set-history";
 import { RestLength, RestTimerBar, useRestTimer, useScreenWakeLock } from "./session-aids";
@@ -143,18 +143,18 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
   const workoutContent=<div className="space-y-4" data-testid="start-session-panel">
     {!data?<p>{t("loading")}</p>:session?<><p>{session.prescription.title}</p><p className="text-sm text-muted-foreground">{t("progress",{done:session.sets.filter(s=>s.status==="done").length,total:session.prescription.exercises.reduce((n,e)=>n+e.sets,0)})}</p>
       {session.status==="ended"&&<Button variant="outline" disabled={locked||!!count} onClick={()=>void recover()}>{tc("anotherSession")}</Button>}
-    </>:<><label className="block text-sm">{t("selectDay")}<select aria-label={t("selectDay")} className="mt-2 w-full rounded-xl border bg-background p-3" value={chosen} onChange={e=>setDayId(e.target.value)} disabled={busy}>{data.days.map(d=><option key={d.id} value={d.id}>{t("day",{week:d.weekNumber,day:d.dayNumber})} · {d.title}</option>)}</select></label>
-      {!data.days.length&&<p className="text-sm">{locale==="en"?"Ask me to create a training plan first.":"还没有训练计划，可以直接告诉我你的目标，一起制定."}</p>}
+    </>:!data.days.length?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <p>{t("noPlan")}</p>
+      <Link href="/plan" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">{t("plan")}</Link>
+    </div>:<><label className="block text-sm">{t("selectDay")}<select aria-label={t("selectDay")} className="mt-2 w-full rounded-xl border bg-background p-3 text-base [color-scheme:light] dark:[color-scheme:dark]" value={chosen} onChange={e=>setDayId(e.target.value)} disabled={busy}>{data.days.map(d=><option key={d.id} value={d.id}>{t("day",{week:d.weekNumber,day:d.dayNumber})} · {d.title}</option>)}</select></label>
       <Button disabled={!chosen||locked||!!count} onClick={()=>void submit({action:"start",body:{id:crypto.randomUUID(),dayId:chosen,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}})}>{t("start")}</Button>
     </>}
   </div>;
   return <div className="mx-auto max-w-2xl space-y-4">
-    {!conversation&&<div className="flex items-center justify-between gap-4 pt-4"><div><h1 className="text-xl font-medium">{t("title")}</h1><p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p></div>
-      <Link className="inline-block py-3 text-xs text-muted-foreground underline underline-offset-4" href="/agent">{tc("goCoach")}</Link></div>}
-    <div className={conversation?(issue||count?"flex items-center justify-between gap-2 text-xs text-muted-foreground":"sr-only"):"space-y-2 rounded-xl border p-3 text-sm"}>
+    {!conversation&&<h1 className="pt-4 text-xl font-medium">{t("title")}</h1>}
+    <div className={issue||count||activity==="save"?"flex items-center justify-between gap-2 text-xs text-muted-foreground":"sr-only"}>
       <p role="status" data-testid="outbox-status">{t(issue ? "outbox.failed" : count ? "outbox.pending"
         : activity === "save" ? "outbox.saving" : data ? "outbox.synced" : "loading", {count})}</p>
-      {!conversation && <p className="text-xs text-muted-foreground">{t("outbox.hint")}</p>}
       {!!count && <Button variant="outline" disabled={busy || head?.status==="conflict"} onClick={()=>void retry()}>{t("retry")}</Button>}
     </div>
     {!conversation && !!data?.receipts?.length && <p role="status" className="text-sm"><a className="underline" href="#sentence-receipts">{t("sentence.viewReceipts")}</a></p>}
@@ -173,14 +173,7 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
       }}>{t("outbox.discard",{count})}</Button>
     </CardContent></Card>}
     {!conversation&&!data && !issue && <p>{t("loading")}</p>}
-    {!conversation&&data && !session && <details open data-testid="start-session-panel">
-      <Card><CardContent className="space-y-4 pt-6">
-      <label className="block text-sm">{t("selectDay")}<select aria-label={t("selectDay")} className="mt-2 w-full rounded border bg-background p-3" value={chosen} onChange={e => setDayId(e.target.value)} disabled={busy}>
-        {data.days.map(d => <option key={d.id} value={d.id}>{t("day", { week: d.weekNumber, day: d.dayNumber })} · {d.title}</option>)}</select></label>
-      {!data.days.length && <p>{t("noPlan")} <Link href="/plan">{t("plan")}</Link></p>}
-      <p className="text-xs text-muted-foreground">{t("outbox.startHint")}</p>
-      <Button disabled={!chosen || locked || !!count} onClick={() => void submit({ action:"start", body:{ id:crypto.randomUUID(), dayId:chosen, timezone:Intl.DateTimeFormat().resolvedOptions().timeZone } })}>{t("start")}</Button>
-    </CardContent></Card></details>}
+    {!conversation&&data&&!session&&<Card><CardContent>{workoutContent}</CardContent></Card>}
     {!conversation&&data&&!session&&<WorkoutReview owner={owner} />}
     {!conversation&&session && <>
       {session.status === "active" && <RestTimerBar timer={rest} />}
@@ -211,8 +204,7 @@ function TodayWorkspace({owner,conversation,initialStatus}:{owner:string;convers
         </div></>}
     </>}
     {conversation && <CoachConversation initialStatus={initialStatus} data={data??{session:null,days:[],previous:{}}} busy={!!(busy||error==="STORAGE"||error==="AUTH"||projection.error||head?.status==="conflict"||head?.status==="auth")} pendingCount={count} submit={submit} workoutPanel={workoutContent} receiptsPanel={receiptContent} onPlanApplied={()=>{void client.current?.refresh().catch(()=>setError("LOAD_FAILED"));}}/>}
-    {conversation && <RecordSyncStatus />}
-    {!conversation&&<details open className="space-y-4 scroll-mt-4">
+    {!conversation&&!!data?.receipts?.length&&<details open className="space-y-4 scroll-mt-4">
     <summary className="min-h-11 py-3 text-sm text-muted-foreground">{t("sentence.viewReceipts")}</summary>
     <SentenceReceipts receipts={data?.receipts ?? []} busy={locked} submit={submit}
       pendingIds={state?.items.filter(i=>i.action==="apply" || i.action==="undo").map(i=>(JSON.parse(i.bodyJson) as {id:string}).id)} />

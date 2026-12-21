@@ -1,3 +1,4 @@
+import { enableAI } from "../agent-controls";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { execFileSync } from "node:child_process";
@@ -52,7 +53,7 @@ test("90-second demo: offline cold start, sync, one-sentence correction, review,
   const web = await browser.newPage();
   await web.goto("http://localhost:3103/login"); await web.locator("#email").fill("p1-fixture@example.invalid"); await web.locator("#password").fill("p1-fixture-password");
   await web.getByRole("button", { name: "登录", exact: true }).click(); await web.waitForURL(/\/(?:onboarding)?$/);
-  await web.getByRole("navigation").getByRole("link", { name: "Agent", exact: true }).click(); await web.getByRole("button", { name: "同意并开启", exact: true }).click();
+  await web.getByRole("navigation").getByRole("link", { name: "Agent", exact: true }).click(); await enableAI(web);
   await web.getByLabel("发给训练助手", { exact: true }).fill("生成训练计划 [training-plan]"); await web.getByRole("button", { name: "发送", exact: true }).click();
   await web.getByRole("button", { name: "查看方案", exact: true }).click(); await web.getByRole("button", { name: "确认并应用", exact: true }).click();
   await expect(web.getByTestId("plan-receipt")).toBeVisible(); await web.close();

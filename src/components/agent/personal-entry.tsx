@@ -49,7 +49,7 @@ export function PersonalEntryForm() {
       if (!parsed.success) {setMessage(en ? "Check the date and values. Enter a measurement or a food name." : "请检查日期和数值，至少填写一项身体数据或食物名称。");return;}
       if (await submit({action:"create",id:crypto.randomUUID(),entry:parsed.data,source:"manual",text:"",anchorDate:toDateString(new Date())})) {
         setWeight("");setWaist("");setFoodName("");setCalories("");setProtein("");
-        setMessage(guest?(en?"Saved on this device. Sign in to sync.":"已保存在本机，登录后可同步."):(en ? "Entry queued. Sync status and receipts appear below." : "已加入补录队列，可在下方查看同步结果和回执。"));
+        setMessage(guest?(en?"Saved on this device.":"已保存在本机。"):(en?"Entry submitted.":"已提交补录。"));
       }
     } finally {flight.current=false;}
   }
