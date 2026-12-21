@@ -15,6 +15,48 @@ async function receipts(page:Page){await send(page,"查看回执");}
 test.afterEach(async()=>{await db.query("delete from personal_record_events where user_id=$1",[owner]);});
 test.afterAll(async()=>{await db.end();});
 
+test.describe("short Agent viewport", () => {
+  test.use({ hasTouch: true });
+  test("larger text, a shorter viewport and rotation keep Send and the current draft tappable", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/guide");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("直接试用").tap();
+    const input = page.locator("#coach-input"), sendButton = button("发送");
+    const clearTarget = async (name: string) => {
+      const target = button(name);
+      await expect(target).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => target.evaluate(el => {
+        const r = el.getBoundingClientRect(), nav = document.querySelector("nav")!.getBoundingClientRect();
+        return r.bottom <= nav.top && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })).toBe(true);
+    };
+    await expect(button("开启 AI")).toBeVisible();
+    await page.addStyleTag({ content: "html { font-size: 20px !important }" });
+    await input.tap();
+    await input.fill("深蹲 40 公斤，8 次");
+    await clearTarget("发送");
+    await page.setViewportSize({ width: 320, height: 307 });
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await clearTarget("发送");
+    await expect(input).toHaveValue("深蹲 40 公斤，8 次");
+    await page.screenshot({ path: "node_modules/.cache/w1b/short-composer.png", animations: "disabled" });
+    await sendButton.tap();
+    const draft = page.getByTestId("personal-draft");
+    await expect(draft).toContainText("40 kg");
+    await page.setViewportSize({ width: 568, height: 320 });
+    await clearTarget("确认补录");
+    await clearTarget("取消草稿");
+    const before = await input.boundingBox();
+    await button("取消草稿").tap();
+    await expect(draft).toHaveCount(0);
+    await expect.poll(async () => (await input.boundingBox())?.y).toBe(before!.y);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(page.getByRole("navigation")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  });
+});
+
 test("small phone keeps setup in Settings and gives chat the whole composer",async({page})=>{
   await page.setViewportSize({width:320,height:640});await login(page);
   await page.goto("/today");
