@@ -18,6 +18,41 @@ name: New user exercises Coach in an isolated iOS simulator
     element: "Go to sign in"
     direction: DOWN
 - tapOn: "Go to sign in"
+- tapOn: "Create account"
+- tapOn:
+    id: "signup-email"
+- inputText: "sim@example.invalid"
+- tapOn:
+    id: "signup-password"
+- inputText: "fixture1234"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Confirmation was requested.*"
+    timeout: 15000
+# Only the loopback fixture can supply this one-use custom URL.
+- evalScript: ${output.callback = json(http.get('http://127.0.0.1:55273/callback').body).url}
+- stopApp
+- openLink: "${output.callback}"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Email confirmed.*"
+    timeout: 20000
+- takeScreenshot: callback
+- stopApp
+- openLink: "${output.callback}"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This link is invalid.*"
+    timeout: 20000
+- tapOn: "Return to sign-in"
 - tapOn:
     id: "sign-in-email"
 - inputText: "sim@example.invalid"
@@ -52,6 +87,20 @@ name: New user exercises Coach in an isolated iOS simulator
     text: "Undo last entry"
     enabled: true
 - assertVisible: "Entry undone."
+- tapOn: "View entries"
+- assertVisible: "Undone"
+- assertVisible: "40 kg .* 8 reps .* sets"
+- takeScreenshot: entries
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Today"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: "Synced"
+    timeout: 20000
+- tapOn: "Open quick log"
 - tapOn: "AI chat"
 - scrollUntilVisible:
     element: "Agree and turn on"
@@ -65,6 +114,19 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Local response complete"
     timeout: 15000
 - takeScreenshot: coach-reply
+- tapOn:
+    id: "coach-input"
+- inputText: "Wait"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Partial reply"
+    timeout: 15000
+- tapOn:
+    text: "Stop"
+    enabled: true
+- assertVisible: "Stopped receiving this reply.*"
+- assertNotVisible: "Partial reply"
+- takeScreenshot: coach-stopped
 - launchApp:
     permissions:
       all: deny
@@ -80,3 +142,46 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Open quick log"
     timeout: 20000
 - takeScreenshot: restored
+- tapOn: "Settings"
+- tapOn: "Delete account.*"
+- scrollUntilVisible:
+    element:
+      id: "delete-password"
+    direction: DOWN
+- tapOn:
+    id: "delete-password"
+- inputText: "fixture1234"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Confirm permanent deletion"
+    direction: DOWN
+- assertVisible:
+    text: "Confirm permanent deletion"
+    enabled: false
+- tapOn:
+    id: "delete-confirm"
+- tapOn:
+    text: "Confirm permanent deletion"
+    enabled: true
+- extendedWaitUntil:
+    visible: "The outcome is not confirmed.*"
+    timeout: 15000
+- takeScreenshot: pending
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Retry verification and cleanup"
+    timeout: 20000
+- assertNotVisible: "Open quick log"
+- tapOn: "Retry verification and cleanup"
+- extendedWaitUntil:
+    visible: "Account deleted.*"
+    timeout: 15000
+- takeScreenshot: cleared
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Sign in to LiftCut"
+    timeout: 20000

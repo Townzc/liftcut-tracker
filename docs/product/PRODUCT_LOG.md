@@ -1,5 +1,14 @@
 # 产品日志
 
+## 2026-12-21 — Verify the beta account boundary around Coach
+
+- A password login alone missed one-use email links, loss of the first deletion response and interrupted AI output.
+- Enable the two beta gates only in the disposable simulator. A loopback fixture checks a single confirmation, distinct tokens, replay refusal, sign-in, history, streaming, reauthentication and receipt-only recovery after a restart.
+- Chromium and WebKit exercised the local forms, real SDK controller for the app-only callback, one save, one undo, one partial stop and one synthetic deletion with two receipt checks each.
+- Check Today separately after both authenticated restarts and require a post-chat read. Allow more total runner time for the longer sequence while keeping the UI and HTTP limits.
+- Passed 370 root and 74 mobile tests, types, lint (two prior warnings), both native exports, script checks, 28 mobile browser, 4 dual-gate, 10 beta Coach, 8 signup/recipient and 26 web cases. Opposite flags excluded.
+- Native deep links and signing are separate checks. Require iOS CI and then real signed Mail, deletion, device storage and network testing. No live email, model, account, EAS job or App Store submission.
+
 ## 2026-12-21 — Simplify the phone Agent and workout screens
 
 - Moved memory scope and revocation into Settings → Memory & AI. A compact opt-in opens the recipient, data categories and explicit consent. Local entry stays available.

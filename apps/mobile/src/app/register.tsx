@@ -38,9 +38,9 @@ export default function Register() {
       <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: "600", color: c.text }}>{t("signUp")}</Text>
       <Text style={{ color: c.muted, lineHeight: 22 }}>{t(!mobileEmailSignupEnabled ? "signUpUnavailable" : pending ? "signUpWaiting" : "signUpHint", { email: pending ?? "" })}</Text>
       {mobileEmailSignupEnabled && !pending && <>
-        <TextInput style={input} value={email} onChangeText={setEmail} placeholder={t("email")} placeholderTextColor={c.muted} accessibilityLabel={t("email")}
+        <TextInput testID="signup-email" style={input} value={email} onChangeText={setEmail} placeholder={t("email")} placeholderTextColor={c.muted} accessibilityLabel={t("email")}
           editable={!busy} autoCapitalize="none" autoComplete="email" textContentType="emailAddress" keyboardType="email-address" />
-        <TextInput style={input} value={password} onChangeText={setPassword} placeholder={t("password")} placeholderTextColor={c.muted} accessibilityLabel={t("password")}
+        <TextInput testID="signup-password" style={input} value={password} onChangeText={setPassword} placeholder={t("password")} placeholderTextColor={c.muted} accessibilityLabel={t("password")}
           editable={!busy} secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={() => void submit()} />
         <Button label={busy ? t("signUpSending") : t("signUpSend")} disabled={!ready || busy || !email.trim() || password.length < 8} onPress={() => void submit()} />
       </>}
