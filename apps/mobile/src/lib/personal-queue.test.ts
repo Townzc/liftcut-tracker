@@ -115,3 +115,46 @@ test("a broken local value can be resolved without sending it to the server", as
   await queue.discard(queue.snapshot().conflict!);
   assert.deepEqual(await queue.pending(), []);
 });
+
+test("two screens, a restart and lost responses still use exactly the original undo", async () => {
+  const store = memory(), sent: string[] = [];
+  const id = "00000000-0000-4000-8000-000000000003";
+  const command = { action: "undo" as const, id, recordId: ids[0] };
+  const first = new PersonalQueue("a", store, async b => { sent.push(b); return 503; });
+  const secondTap = { ...command, id: ids[1] };
+  await Promise.all([first.submit(command), assert.rejects(first.submit(secondTap), /UNDO_ALREADY_REQUESTED/)]);
+  assert.equal(first.snapshot().undos.get(ids[0]), id);
+  assert.equal(await first.drain(), "retry");
+  first.dispose();
+  const restarted = new PersonalQueue("a", store, async b => { sent.push(b); return 200; });
+  await assert.rejects(restarted.submit(secondTap), /UNDO_ALREADY_REQUESTED/);
+  assert.equal(restarted.snapshot().writes.get(id), "pending");
+  const other = new PersonalQueue("b", store, async () => { throw Error("wrong owner"); });
+  assert.equal(await other.drain(), "synced");
+  assert.equal(other.snapshot().undos.size, 0);
+  assert.equal(await restarted.drain(), "synced");
+  assert.equal(restarted.snapshot().writes.get(id), "saved");
+  await restarted.submit(command);
+  await assert.rejects(restarted.submit(secondTap), /UNDO_ALREADY_REQUESTED/);
+  assert.equal(await restarted.drain(), "synced");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0], sent[1]);
+  assert.deepEqual(JSON.parse(sent[0]), command);
+  assert.equal(store.data.size, 0);
+});
+
+test("discarding a rejected undo never voids the entry or suppresses the owner's next request", async () => {
+  const store = memory(), queue = new PersonalQueue("a", store, async () => 409);
+  await queue.submit({ action: "undo", id: ids[1], recordId: ids[0] });
+  assert.equal(await queue.drain(), "conflict");
+  const restarted = new PersonalQueue("a", store, async () => 200);
+  assert.equal(await restarted.drain(), "conflict");
+  assert.equal(restarted.snapshot().undos.get(ids[0]), ids[1]);
+  assert.equal(restarted.snapshot().writes.get(ids[1]), "rejected");
+  await restarted.discard(restarted.snapshot().conflict!);
+  assert.equal(restarted.snapshot().undos.size, 0);
+  const id = "00000000-0000-4000-8000-000000000003";
+  await restarted.submit({ action: "undo", id, recordId: ids[0] });
+  assert.equal(await restarted.drain(), "synced");
+  assert.equal(restarted.snapshot().undos.get(ids[0]), id);
+});

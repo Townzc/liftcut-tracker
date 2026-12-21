@@ -5,6 +5,7 @@ import { localDateAt } from "@liftcut/core/today";
 import { operationBody, projectOutbox } from "@liftcut/core/workout-outbox";
 import { randomUUID } from "expo-crypto";
 import { getCalendars } from "expo-localization";
+import { router } from "expo-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { PersonalConflictCard } from "@/components/personal-conflict";
@@ -26,7 +27,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
   const { t, locale } = useI18n(), c = useColors(), { outbox, state, personal } = useWorkout();
   const records = useSyncExternalStore(personal?.subscribe ?? idle, personal?.snapshot ?? empty, empty);
   const [text, setText] = useState(""), [draft, setDraft] = useState<Preview | null>(null);
-  const [queued, setQueued] = useState(false), [undo, setUndo] = useState("");
+  const [queued, setQueued] = useState(false);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<MessageKey | null>(null);
   const lock = useRef(false), input = useRef<TextInputInstance>(null);
   const [settling, setSettling] = useState(false);
@@ -40,6 +41,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
   const entry = draft?.kind === "personal" ? draft.command.entry : null;
   const workout = draft?.kind === "workout" ? draft : null;
   const movement = workout?.draft.kind !== "end" ? workout?.draft.exerciseId : null;
+  const undo = draft?.kind === "personal" ? records?.undos.get(draft.command.id) : undefined;
   const saved = draft?.kind === "personal" ? records?.writes.get(undo || draft.command.id)
     : workout ? reviewWriteState(workout, state) : null;
   const undone = workout && state?.confirmed?.receipts?.some(r => r.id === operationBody(workout.operation).id && r.undo);
@@ -48,7 +50,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
     : saved === "discarded" ? "personalDiscarded" : entry ? "personalUnknown" : "coachReceiptUnknown";
 
   function edit(value: string) {
-    setText(value); setDraft(null); setNotice(null); setQueued(false); setUndo("");
+    setText(value); setDraft(null); setNotice(null); setQueued(false);
   }
   async function run(action: "preview" | "save" | "undo") {
     if (lock.current || !personal || !outbox) return;
@@ -73,7 +75,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
         if (draft.kind !== "personal" || !queued || undo || saved !== "saved") return;
         const id = randomUUID();
         await personal.submit({ id, action: "undo", recordId: draft.command.id });
-        setUndo(id); void personal.drain(); return;
+        void personal.drain(); return;
       }
       if (queued) return;
       const latest = await outbox.load(), current = projectOutbox(latest).data?.session;
@@ -128,6 +130,8 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
           {entry && !undo && saved === "saved" && <Button disabled={busy || settling || !!records?.conflict} variant="outline"
             label={t("quickUndo")} onPress={() => void run("undo")} />}
         </View>
+        {entry && saved === "saved" && <Button variant="outline" disabled={busy || settling} label={t("openEntries")}
+          onPress={() => router.push("/history?view=entries")} />}
         {workout && receipt === "coachSaved" && <Text style={muted}>{t("quickWorkoutUndo")}</Text>}
       </> : <>
         <Button disabled={busy || (!!entry && !!records?.conflict)} label={t("coachConfirm")} onPress={() => void run("save")} />

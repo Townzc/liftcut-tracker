@@ -72,3 +72,81 @@ test("no plan or AI needed: review, change, cancel, confirm once, lose connectiv
     await db.query("delete from personal_record_events where user_id=$1 and id=any($2)", [user, commands.map(body => JSON.parse(body).id)]);
   }
 });
+
+test("a first-time user can find standalone records, retry a failed read and undo one after an offline restart", async ({ page }) => {
+  test.setTimeout(75000);
+  await db.query("update training_plans set is_active=false where user_id=$1", [user]);
+  const commands: string[] = [], errors: string[] = [], sent: Sent[] = [];
+  await relay(page, sent);
+  page.on("pageerror", e => errors.push(e.message));
+  let blockRead = true, blockUndo = false;
+  const chatWrites: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/(ai\/coach|coach\/history)$/.test(path) && !["GET", "OPTIONS"].includes(request.method())) {
+      chatWrites.push(request.method() + " " + path);
+    }
+  });
+  await page.route("**/api/personal-records", route => {
+    const request = route.request();
+    if (request.method() === "GET" && blockRead) return route.abort("failed");
+    if (request.method() === "POST") {
+      const raw = request.postData()!;
+      commands.push(raw);
+      if (blockUndo && JSON.parse(raw).action === "undo") return route.abort("failed");
+    }
+    return route.fallback();
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const ids = () => commands.map(b => JSON.parse(b).id);
+  const writes = () => commands.filter(b => JSON.parse(b).action === "undo");
+  try {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page);
+    await button("去快速记录").click();
+    const examples = ["午餐 牛肉面", "体重 68.4 公斤", "深蹲 40 公斤，8 次"];
+    for (const [i, sample] of examples.entries()) {
+      if (i > 0) await button("再记一条").click();
+      await page.getByLabel("快速记录内容").fill(sample);
+      await button("预览记录").click();
+      await button("确认记录").click();
+      await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+    }
+    expect(commands).toHaveLength(3);
+    const [meal, weight, squat] = ids().map(id => page.getByTestId(`entry-${id}`));
+    await button("查看单独记录").click();
+    await expect(page.getByText(/暂时无法读取单独记录/)).toBeVisible();
+    await expect(page.getByText(/还没有单独记录/)).toHaveCount(0);
+    blockRead = false; await button("重试").click();
+    await expect(squat).toContainText("40 kg · 8 次 · — 组");
+    await expect(meal).toContainText("牛肉面"); await expect(weight).toContainText("68.4 kg");
+    await page.screenshot({ path: "node_modules/.cache/mobile-web/entries-list.png" });
+    const undo = squat.getByRole("button", { name: "撤销", exact: true });
+    await undo.click(); await expect(squat).toContainText("撤销这整条记录");
+    await squat.getByRole("button", { name: "取消" }).click(); expect(writes()).toEqual([]);
+    blockUndo = true;
+    await undo.click(); await squat.getByRole("button", { name: "确认撤销" }).dblclick();
+    await expect(squat).toContainText("撤销待同步"); await expect(squat).not.toContainText("已撤销");
+    await expect.poll(() => writes().length).toBeGreaterThan(0);
+    await page.goBack();
+    await expect(page.getByText("已加入待同步，尚未确认保存。")).toBeVisible();
+    await expect(button("撤销刚才的记录")).toHaveCount(0);
+    await page.goto("/history?view=entries");
+    await expect(squat).toContainText("撤销待同步"); await expect(undo).toHaveCount(0);
+    blockUndo = false; await expect(squat).toContainText("已撤销", { timeout: 18000 });
+    await page.reload(); await expect(squat).toContainText("已撤销"); await expect(undo).toHaveCount(0);
+    await expect(weight).not.toContainText("已撤销"); await expect(meal).not.toContainText("已撤销");
+    await page.screenshot({ path: "node_modules/.cache/mobile-web/entries-undone.png" });
+    await button("计划训练").click(); await expect(page.getByText("训练日历", { exact: true })).toBeVisible();
+    await button("单独记录").click(); await expect(squat).toContainText("已撤销");
+    expect(new Set(writes()).size).toBe(1);
+    const result = await db.query("select id,parent_id from personal_record_events where user_id=$1 and id=any($2)", [user, ids()]);
+    expect(result.rows).toHaveLength(4);
+    expect(result.rows.filter(r => r.parent_id)).toEqual([{ id: ids()[3], parent_id: ids()[2] }]);
+    expect(errors).toEqual([]); expectBearerOnly(sent);
+    expect(chatWrites).toEqual([]); // Reading chat history must never post the entry to a model.
+  } finally {
+    await page.unrouteAll({ behavior: "wait" });
+    await db.query("delete from personal_record_events where user_id=$1 and id=any($2)", [user, ids()]);
+  }
+});

@@ -68,6 +68,11 @@ name: New user exercises Coach in an isolated iOS simulator
 - launchApp:
     permissions:
       all: deny
+# Wait for the native stack to be reachable after process launch. Then require
+# a fresh fixture read, the real sync state and the actionable entry point.
+- extendedWaitUntil:
+    visible: "Today"
+    timeout: 45000
 - extendedWaitUntil:
     visible: "Synced"
     timeout: 20000
