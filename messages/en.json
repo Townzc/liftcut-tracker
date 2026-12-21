@@ -773,6 +773,7 @@
       "seconds": "{seconds} s"
     },
     "outbox": {
+      "saving": "Saving on this device…",
       "synced": "Synced",
       "pending": "{count} operations pending",
       "failed": "Sync failed · {count} pending",
