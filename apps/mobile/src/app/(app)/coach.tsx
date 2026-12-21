@@ -156,7 +156,7 @@ function AccountCoach() {
     <View style={[styles.composer, { borderColor: c.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
       <View style={styles.row}>
       <TextInput style={[styles.input, { color: c.text, borderColor: c.border }]} onFocus={() => setMode("chat")} editable={snapshot.ready && !snapshot.loading} value={text} onChangeText={setText} maxLength={400} multiline
-        accessibilityLabel={t("coachInput")} placeholder={t("coachInput")} placeholderTextColor={c.muted} />
+        testID="coach-input" accessibilityLabel={t("coachInput")} placeholder={t("coachInput")} placeholderTextColor={c.muted} />
       <Button label={t("coachSend")} disabled={!policy.consented || !snapshot.ready || busy || snapshot.loading || !text.trim()} onPress={() => void send()} />
       </View>
       {policy.consented && <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}

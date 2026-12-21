@@ -1,0 +1,71 @@
+appId: com.liftcuttracker.app
+name: New user exercises Coach in an isolated iOS simulator
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Sign in to LiftCut"
+    timeout: 30000
+- tapOn: "Getting started"
+- assertVisible: "Squat 40 kg x 8 reps"
+- tapOn: "Preview example"
+- assertVisible: "40 kg × 8 reps"
+- takeScreenshot: guide
+- tapOn: "Confirm example"
+- scrollUntilVisible:
+    element: "Go to sign in"
+    direction: DOWN
+- tapOn: "Go to sign in"
+- tapOn:
+    id: "sign-in-email"
+- inputText: "sim@example.invalid"
+- tapOn:
+    id: "sign-in-password"
+- inputText: "fixture1234"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Open quick log"
+    timeout: 20000
+- tapOn: "Open quick log"
+- tapOn:
+    id: "quick-log-input"
+- inputText: "Squat 40 kg x 8 reps"
+- takeScreenshot: quick-keyboard
+- tapOn: "Preview entry"
+- assertVisible: "40 kg .* 8 reps .* sets"
+- takeScreenshot: quick-preview
+- tapOn: "Cancel"
+- assertVisible: "What did you do.*"
+- tapOn:
+    id: "quick-log-input"
+- inputText: "Squat 40 kg x 8 reps"
+- tapOn: "Preview entry"
+- tapOn: "Confirm entry"
+- assertVisible: "Saved and confirmed by the server."
+- takeScreenshot: quick-saved
+- tapOn:
+    text: "Undo last entry"
+    enabled: true
+- assertVisible: "Entry undone."
+- tapOn: "AI chat"
+- scrollUntilVisible:
+    element: "Agree and turn on"
+    direction: DOWN
+- tapOn: "Agree and turn on"
+- tapOn:
+    id: "coach-input"
+- inputText: "Hello"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Local response complete"
+    timeout: 15000
+- takeScreenshot: coach-reply
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Open quick log"
+    timeout: 20000
+- takeScreenshot: restored

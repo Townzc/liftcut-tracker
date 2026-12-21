@@ -101,7 +101,7 @@ export function QuickCoach({ onFocus }: { onFocus: () => void }) {
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     {!draft ? <>
       <Text style={[ink, styles.title]}>{t("quickTitle")}</Text>
-      <TextInput ref={input} editable={!busy} multiline maxLength={400} value={text} onFocus={onFocus} onChangeText={edit}
+      <TextInput testID="quick-log-input" ref={input} editable={!busy} multiline maxLength={400} value={text} onFocus={onFocus} onChangeText={edit}
         accessibilityLabel={t("quickInput")} placeholder={t("quickExample")} placeholderTextColor={c.muted}
         style={[ink, styles.input, { backgroundColor: c.card, borderColor: c.border }]} />
       {!text && <View style={styles.row}>
