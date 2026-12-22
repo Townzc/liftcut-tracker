@@ -91,7 +91,10 @@ name: New user exercises Coach in an isolated iOS simulator
     id: "quick-log-input"
 - inputText: "Squat 40 kg x 8 reps"
 - tapOn: "Preview entry"
-- tapOn: "Confirm entry"
+- assertVisible: "40 kg · 8 reps · — sets"
+- waitForAnimationToEnd
+- takeScreenshot: before-confirm
+- tapOn: { text: "Confirm entry", enabled: true, retryTapIfNoChange: false }
 - assertVisible: "Entry saved."
 - takeScreenshot: quick-saved
 - tapOn:
