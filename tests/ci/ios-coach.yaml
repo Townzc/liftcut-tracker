@@ -37,20 +37,24 @@ name: New user exercises Coach in an isolated iOS simulator
 - evalScript: ${output.callback = json(http.get('http://127.0.0.1:55273/callback').body).url}
 - stopApp
 - waitForAnimationToEnd
+# The hosted simulator took 196 s to reach the first exchange. Bound the
+# whole OS handoff, including any Open prompt, with a single five-minute cap.
+- evalScript: ${output.handoffAt = Date.now()}
 - openLink: "${output.callback}"
-- extendedWaitUntil: { visible: "^Open$|^Confirm email$", timeout: 180000 }
+- extendedWaitUntil: { visible: "^Open$|^Confirm email$", timeout: 300000 }
 - runFlow:
     when:
       visible: "Open"
     commands:
       - tapOn: "Open"
-- extendedWaitUntil: { visible: "^Confirm email$", timeout: 180000 }
+- extendedWaitUntil: { visible: "^Confirm email$", timeout: 300000 }
 # Maestro 2.14 deducts time since the last interaction from each lookup.
 # A title assertion leaves that clock running. evalScript starts a new window
 # and records the screen time for an independent check of the original limit.
 - evalScript: ${output.confirmScreenAt = Date.now()}
 - extendedWaitUntil: { visible: "Email confirmed.*", timeout: 15000 }
 - assertTrue: ${Date.now() - output.confirmScreenAt <= 15000}
+- assertTrue: ${output.confirmScreenAt - output.handoffAt <= 300000}
 - takeScreenshot: callback
 # Restart without clearing storage. Require sign-in before replaying the URL into the running app.
 - launchApp: { permissions: { all: deny } }
