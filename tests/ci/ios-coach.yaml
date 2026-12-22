@@ -36,6 +36,7 @@ name: New user exercises Coach in an isolated iOS simulator
 # or for the intended screen when iOS already remembers the choice.
 - evalScript: ${output.callback = json(http.get('http://127.0.0.1:55273/callback').body).url}
 - stopApp
+- waitForAnimationToEnd
 - openLink: "${output.callback}"
 - extendedWaitUntil:
     visible: "^Open$|^Email confirmed.*"
@@ -49,7 +50,9 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Email confirmed.*"
     timeout: 120000
 - takeScreenshot: callback
-- stopApp
+# Restart without clearing storage. Require sign-in before replaying the URL into the running app.
+- launchApp: { permissions: { all: deny } }
+- extendedWaitUntil: { visible: { id: "sign-in-email" }, timeout: 120000 }
 - openLink: "${output.callback}"
 - extendedWaitUntil:
     visible: "^Open$|^This link is invalid.*"
@@ -62,6 +65,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "This link is invalid.*"
     timeout: 120000
+- takeScreenshot: replay
 - tapOn: "Return to sign-in"
 - tapOn:
     id: "sign-in-email"
@@ -71,8 +75,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - inputText: "fixture1234"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible:
-      id: "today-ready"
+    visible: { id: "today-ready" }
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
@@ -109,8 +112,7 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Today"
     timeout: 120000
 - extendedWaitUntil:
-    visible:
-      id: "today-ready"
+    visible: { id: "today-ready" }
     timeout: 20000
 - tapOn: "Open quick log"
 - tapOn: "AI chat"
@@ -127,7 +129,7 @@ name: New user exercises Coach in an isolated iOS simulator
     timeout: 15000
 - assertVisible: "AI generated · local-fixture"
 - assertNotVisible: "Conversation synced"
-- assertNotVisible: "Turn off AI chat"
+- assertNotVisible: "Turn off (AI chat|the coach.*)"
 - takeScreenshot: coach-reply
 - tapOn:
     id: "coach-input"
@@ -153,8 +155,7 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Today"
     timeout: 120000
 - extendedWaitUntil:
-    visible:
-      id: "today-ready"
+    visible: { id: "today-ready" }
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
@@ -163,14 +164,10 @@ name: New user exercises Coach in an isolated iOS simulator
 - takeScreenshot: restored
 - tapOn: "Settings"
 - tapOn: "Memory & AI"
-- extendedWaitUntil:
-    visible: "Turn off AI chat"
-    timeout: 15000
+- extendedWaitUntil: { visible: "Turn off AI chat", timeout: 15000 }
 - takeScreenshot: scope
 - tapOn: "Turn off AI chat"
-- extendedWaitUntil:
-    visible: "Enable AI chat.*"
-    timeout: 15000
+- extendedWaitUntil: { visible: "Enable AI chat.*", timeout: 15000 }
 - tapOn: "Memory & AI"
 - tapOn: "Delete account.*"
 - scrollUntilVisible:

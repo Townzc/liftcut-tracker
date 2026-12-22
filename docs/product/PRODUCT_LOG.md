@@ -5,6 +5,7 @@
 - Put memory scope and the option to disable AI under Settings. A user who opens AI chat still sees the recipient, model and data categories before choosing to enable it. Hide the locked composer until then.
 - Remove routine sync labels and redundant help on the phone. Keep pending, offline, conflict, retry and confirmation states. Wait for actual data on screen in the native test, and exercise revocation in Settings.
 - Combine a network outage and pending count in one actionable line. The web history dialog keeps a screen-reader description without a paragraph above the list.
+- The simulator timed out opening a used URL despite showing its rejection. Keep cold confirmation, then restart without clearing storage and require the signed-out screen before replay. Keep the rejection and single-exchange checks.
 - The rest timer test sometimes reloaded mid-skip. Require sync before testing a saved reload and check both rows after it. In local fault tests, dropping either the request or its response recovered once after the 40s lease. Three delayed responses also passed.
 - Remove the technical copy from the web and app training forms, receipts, history and review. Keep reported values, proposed changes and undo visible. Check the absence of the queue explanation in both training forms.
 - The local training demo had no effort ratings to support increasing intensity. Supply three explicit ratings in its synthetic input, check every synced set in PostgreSQL, and leave production eligibility rules intact.
