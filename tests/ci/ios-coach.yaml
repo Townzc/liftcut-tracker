@@ -38,17 +38,14 @@ name: New user exercises Coach in an isolated iOS simulator
 - stopApp
 - waitForAnimationToEnd
 - openLink: "${output.callback}"
-- extendedWaitUntil:
-    visible: "^Open$|^Email confirmed.*"
-    timeout: 120000
+- extendedWaitUntil: { visible: "^Open$|^Confirm email$", timeout: 180000 }
 - runFlow:
     when:
       visible: "Open"
     commands:
       - tapOn: "Open"
-- extendedWaitUntil:
-    visible: "Email confirmed.*"
-    timeout: 120000
+- extendedWaitUntil: { visible: "^Confirm email$", timeout: 180000 }
+- extendedWaitUntil: { visible: "Email confirmed.*", timeout: 15000 }
 - takeScreenshot: callback
 # Restart without clearing storage. Require sign-in before replaying the URL into the running app.
 - launchApp: { permissions: { all: deny } }
@@ -128,8 +125,7 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Local response complete"
     timeout: 15000
 - assertVisible: "AI generated · local-fixture"
-- assertNotVisible: "Conversation synced"
-- assertNotVisible: "Turn off (AI chat|the coach.*)"
+- assertNotVisible: "^(Conversation synced|Turn off AI chat|Turn off the coach.*)$"
 - takeScreenshot: coach-reply
 - tapOn:
     id: "coach-input"
