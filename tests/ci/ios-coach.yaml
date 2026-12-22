@@ -95,7 +95,14 @@ name: New user exercises Coach in an isolated iOS simulator
 - tapOn:
     id: "quick-log-input"
 - inputText: "Squat 40 kg x 8 reps"
-- tapOn: "Preview entry"
+# The first preview exercises a tap with the keyboard up. For the second,
+# the selected tab dismisses the keyboard without changing the draft.
+# Preview and Confirm occupy nearly the same spot, so never retry the tap.
+- tapOn: "^Quick log$"
+- waitForAnimationToEnd
+- assertVisible: { id: "quick-log-input" }
+- takeScreenshot: before-preview
+- tapOn: { text: "Preview entry", enabled: true, retryTapIfNoChange: false }
 - assertVisible: "40 kg · 8 reps · — sets"
 - waitForAnimationToEnd
 - takeScreenshot: before-confirm

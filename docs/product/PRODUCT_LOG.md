@@ -11,6 +11,7 @@
 - [Maestro 2.14](https://github.com/mobile-dev-inc/Maestro/blob/cli-2.14.0/maestro-orchestra/src/main/java/maestro/orchestra/Orchestra.kt#L1842-L1845) subtracts elapsed time since interaction. Start a timed step at each screen title and explicitly check the original 15 s and 20 s limits.
 - Maestro check-syntax passed. Local JS checks covered 18 timing cases and preserved all 121 prior flow steps. Rerun on iOS to verify these deadlines and the single save. The first attempt stopped inside openLink before the system prompt was accepted.
 - Four local iOS tests failed because macOS places temporary files under the /var symlink. Resolve only the two test roots. All 16 Python CI tests passed on Mac, and three manual checks still rejected linked inputs. Chromium and WebKit each passed 17 training and 4 account cases with both beta flags enabled. WebKit also passed 8 signup and recipient cases.
+- [Run 50992939231](https://github.com/Townzc/liftcut-tracker/actions/runs/50992939231/job/157427540631) passed confirmation and rejected replay. The second preview tap left the filled editor visible with the keyboard down and zero writes. Keep the first keyboard-up preview, dismiss via the selected tab before the second and check the enabled button. Maestro syntax passed. WebKit and Chromium replayed login through recovery against the same loopback fixture with one save and one undo each. Recheck on iOS.
 
 ## 2026-12-21 — Keep AI attribution with synced replies
 
