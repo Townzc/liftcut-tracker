@@ -27,7 +27,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - tapOn:
     id: "signup-password"
 - inputText: "fixture1234"
-- pressKey: Enter
+- tapOn: { text: "Send confirmation email", enabled: true }
 - extendedWaitUntil:
     visible: "Confirmation was requested.*"
     timeout: 15000
