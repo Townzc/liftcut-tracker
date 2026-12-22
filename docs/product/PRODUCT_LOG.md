@@ -10,6 +10,7 @@
 - In [run 50977680342, attempt 2](https://github.com/Townzc/liftcut-tracker/actions/runs/50977680342/job/157394442955) the title appeared 154.6 s after Open. The success check failed 1.5 s later despite the confirmation screenshot and a 362 ms exchange-to-logout interval.
 - [Maestro 2.14](https://github.com/mobile-dev-inc/Maestro/blob/cli-2.14.0/maestro-orchestra/src/main/java/maestro/orchestra/Orchestra.kt#L1842-L1845) subtracts elapsed time since interaction. Start a timed step at each screen title and explicitly check the original 15 s and 20 s limits.
 - Maestro check-syntax passed. Local JS checks covered 18 timing cases and preserved all 121 prior flow steps. Rerun on iOS to verify these deadlines and the single save. The first attempt stopped inside openLink before the system prompt was accepted.
+- Four local iOS tests failed because macOS places temporary files under the /var symlink. Resolve only the two test roots. All 16 Python CI tests passed on Mac, and three manual checks still rejected linked inputs. Chromium and WebKit each passed 17 training and 4 account cases with both beta flags enabled. WebKit also passed 8 signup and recipient cases.
 
 ## 2026-12-21 — Keep AI attribution with synced replies
 

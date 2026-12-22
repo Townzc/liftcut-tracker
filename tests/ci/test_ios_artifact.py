@@ -21,7 +21,8 @@ class ArtifactTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        # macOS can place TMPDIR under /var, a symlink. Resolve only the test directory.
+        self.root = Path(self.temp.name).resolve(strict=True)
         self.info = {"CFBundleIdentifier": "com.liftcuttracker.app", "CFBundleShortVersionString": "0.1.0",
                      "CFBundleVersion": "1", "CFBundleSupportedPlatforms": ["iPhoneSimulator"],
                      "MinimumOSVersion": "16.4", "CFBundleURLTypes": [{"CFBundleURLSchemes": ["liftcut"]}]}
