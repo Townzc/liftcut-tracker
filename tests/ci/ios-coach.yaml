@@ -45,7 +45,12 @@ name: New user exercises Coach in an isolated iOS simulator
     commands:
       - tapOn: "Open"
 - extendedWaitUntil: { visible: "^Confirm email$", timeout: 180000 }
+# Maestro 2.14 deducts time since the last interaction from each lookup.
+# A title assertion leaves that clock running. evalScript starts a new window
+# and records the screen time for an independent check of the original limit.
+- evalScript: ${output.confirmScreenAt = Date.now()}
 - extendedWaitUntil: { visible: "Email confirmed.*", timeout: 15000 }
+- assertTrue: ${Date.now() - output.confirmScreenAt <= 15000}
 - takeScreenshot: callback
 # Restart without clearing storage. Require sign-in before replaying the URL into the running app.
 - launchApp: { permissions: { all: deny } }
@@ -111,9 +116,11 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Today"
     timeout: 120000
+- evalScript: ${output.todayScreenAt = Date.now()}
 - extendedWaitUntil:
     visible: { id: "today-ready" }
     timeout: 20000
+- assertTrue: ${Date.now() - output.todayScreenAt <= 20000}
 - tapOn: "Open quick log"
 - tapOn: "AI chat"
 - scrollUntilVisible:
@@ -153,12 +160,14 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Today"
     timeout: 120000
+- evalScript: ${output.todayScreenAt = Date.now()}
 - extendedWaitUntil:
     visible: { id: "today-ready" }
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
     timeout: 20000
+- assertTrue: ${Date.now() - output.todayScreenAt <= 20000}
 - assertNotVisible: "^Synced$"
 - takeScreenshot: restored
 - tapOn: "Settings"
