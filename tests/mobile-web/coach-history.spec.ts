@@ -27,7 +27,10 @@ test("phone history retries after reload, keeps the AI label on web and clears a
   await expect(origin).toBeVisible();
   await expect(status).toContainText("聊天同步暂不可用");
   await page.unroute("**/api/coach/history", failSave); await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(status).toHaveText("对话已同步");
+  await expect(page.getByTestId("coach-history-synced")).toBeVisible();
+  await expect(status).toHaveCount(0);
+  await expect(page.getByText("对话已同步")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "关闭 AI 对话" })).toHaveCount(0);
   const rows = (await db.query("select payload from coach_turns where user_id=$1", [owner])).rows;
   expect(rows).toHaveLength(1); expect(rows[0].payload.model).toBe("liftcut-coach");
   // A different client with no access to the Expo cache must show the same provenance.
@@ -53,6 +56,16 @@ test("phone history retries after reload, keeps the AI label on web and clears a
   await expect(origin).toBeVisible();
   await expect(turns).toHaveCount(1); await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-history-mobile.png" });
   await page.goBack(); await page.getByRole("link", { name: "设置" }).click();
+  const scope = page.getByRole("button", { name: "记忆与 AI", exact: true });
+  await expect(page.getByText(/最近六轮完整问答/)).toHaveCount(0);
+  await scope.click(); await expect(page.getByText(/最近六轮完整问答/)).toBeVisible();
+  await page.getByRole("button", { name: "关闭 AI 对话" }).click();
+  await page.getByRole("link", { name: /开启 AI 对话/ }).click();
+  await expect(page.getByRole("button", { name: "同意并开启", exact: true })).toBeVisible();
+  await expect(page.getByTestId("coach-input")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("coach-turn")).toHaveCount(1);
+  await page.goBack(); await expect(scope).toBeVisible();
   await page.getByRole("button", { name: "退出登录", exact: true }).click(); await expect(page.getByText("登录 LiftCut", { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(k => localStorage.getItem(k), cacheKey)).toBe(null);
   await page.getByLabel("邮箱").fill("offline-second@example.invalid"); await page.getByLabel("密码").fill("p1-fixture-password");

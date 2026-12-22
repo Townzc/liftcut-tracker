@@ -42,10 +42,9 @@ export function SentenceEntry({ session, busy, submit }: { session: Session; bus
       : preview?.command ? { action: "apply", body: preview.command } : null;
     if (p && await submit(p)) { setText(""); setPreview(null); }
   }
-  const text_ = { color: c.text }, muted = { color: c.muted };
+  const text_ = { color: c.text };
   return <Card>
     <Text style={[styles.heading, text_]}>{t("sentenceTitle")}</Text>
-    <Text style={muted}>{t("sentenceHint")}</Text>
     <View style={styles.wrap}>
       {[{ id: "", name: t("fromText") }, ...session.prescription.exercises].map(e => <Button key={e.id || "auto"} variant={selected === e.id ? "primary" : "outline"}
         label={exerciseLabel(e.name, locale)} onPress={() => { setSelected(e.id); setPreview(null); }} />)}
@@ -58,7 +57,6 @@ export function SentenceEntry({ session, busy, submit }: { session: Session; bus
       <Text style={[text_, styles.bold]}>{t("rulesDraft")}{exercise ? ` · ${exerciseLabel(exercise, locale)}` : ""}</Text>
       <DraftLines draft={draft} session={session} />
       <Button label={t(draft.kind === "end" ? "end" : "sentenceConfirm")} disabled={busy} onPress={() => void confirm()} />
-      <Text style={muted}>{t("sentenceUnknown")}</Text>
     </View>}
   </Card>;
 }

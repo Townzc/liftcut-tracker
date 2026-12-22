@@ -45,18 +45,19 @@ test("no plan or AI needed: review, change, cancel, confirm once, lose connectiv
     await button("修改").click(); await expect(input).toHaveValue("深蹲 40 公斤，8 次");
     await input.fill("午餐 牛肉面"); await button("预览记录").click(); await button("取消").click();
     await expect(input).toHaveValue(""); await input.fill("深蹲 45 公斤，9 次");
-    await button("AI 对话").click(); await expect(page.getByLabel("发给训练助手")).toHaveValue("");
+    await button("AI 对话").click(); await expect(button("同意并开启")).toBeVisible();
+    await expect(page.getByTestId("coach-input")).toHaveCount(0);await expect(button("发送")).toHaveCount(0);
     await button("快速记录").click(); await expect(input).toHaveValue("深蹲 45 公斤，9 次");
     await button("预览记录").click();
     expect(commands).toEqual([]); expect(await created()).toEqual([]);
     offline = true;
     await button("确认记录").dblclick();
-    await expect(page.getByText(/已加入待同步/)).toBeVisible();
+    await expect(page.getByText(/记录待同步/)).toBeVisible();
     await page.screenshot({ path: "node_modules/.cache/mobile-web/quick-offline.png" });
     await expect.poll(() => commands.length).toBeGreaterThan(0);
     expect(await created()).toEqual([]);
     offline = false;
-    await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("记录已保存。")).toBeVisible({ timeout: 15000 });
     expect(new Set(commands).size).toBe(1); expect(commands.length).toBeGreaterThan(1);
     await page.screenshot({ path: "node_modules/.cache/mobile-web/quick-saved.png" });
     const rows = await created();
@@ -99,7 +100,7 @@ test("unclear totals need a correction, then three sets remain one confirmed sta
     await page.screenshot({ path: "node_modules/.cache/mobile-web/quick-per-set.png" });
     expect(ids).toEqual([]);
     await button("确认记录").dblclick();
-    await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+    await expect(page.getByText("记录已保存。")).toBeVisible();
     expect(ids).toHaveLength(1);
     const saved = await db.query("select request from personal_record_events where user_id=$1 and id=$2", [user, ids[0]]);
     expect(saved.rows[0].request).toMatchObject({ text: line, entry: { kind: "exercise", exerciseName: "深蹲", weightKg: null, sets: 3, reps: 8, rpe: null } });
@@ -156,7 +157,7 @@ test("a first-time user can find standalone records, retry a failed read and und
       await page.getByLabel("快速记录内容").fill(sample);
       await button("预览记录").click();
       await button("确认记录").click();
-      await expect(page.getByText("已保存，服务端记录已确认。")).toBeVisible();
+      await expect(page.getByText("记录已保存。")).toBeVisible();
     }
     expect(commands).toHaveLength(3);
     const [meal, weight, squat] = ids().map(id => page.getByTestId(`entry-${id}`));
@@ -175,7 +176,7 @@ test("a first-time user can find standalone records, retry a failed read and und
     await expect(squat).toContainText("撤销待同步"); await expect(squat).not.toContainText("已撤销");
     await expect.poll(() => writes().length).toBeGreaterThan(0);
     await page.goBack();
-    await expect(page.getByText("已加入待同步，尚未确认保存。")).toBeVisible();
+    await expect(page.getByText("记录待同步。")).toBeVisible();
     await expect(button("撤销刚才的记录")).toHaveCount(0);
     await page.goto("/history?view=entries");
     await expect(squat).toContainText("撤销待同步"); await expect(undo).toHaveCount(0);

@@ -44,7 +44,7 @@ export function SentenceEntry({session,busy,submit}:{session:Session;busy:boolea
     if (await submit(p)) {setText("");clear();}
     else {setPreview(null);setCommand(null);} // Parent retains the exact request for uncertain-response retry.
   }
-  return <Card><CardHeader><CardTitle>{t("title")}</CardTitle><p className="text-sm text-muted-foreground">{t("hint")}</p></CardHeader>
+  return <Card><CardHeader><CardTitle>{t("title")}</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       <label className="block text-sm" htmlFor="sentence-exercise">{t("exercise")}</label>
       <select id="sentence-exercise" className="w-full rounded-lg border bg-background p-2" disabled={locked} value={selected}
@@ -63,7 +63,7 @@ export function SentenceEntry({session,busy,submit}:{session:Session;busy:boolea
         {draft.kind === "skip" && <p>{t("skip",{n:draft.setIndex})}</p>}
         {draft.kind === "end" && <p>{t("endHint")}</p>}
         <Button disabled={locked} onClick={()=>void confirm()}>{t(draft.kind==="end"?"confirmEnd":"confirm")}</Button>
-        <p className="text-xs text-muted-foreground">{t("unknown")}</p>
+        <p className="sr-only">{t("unknown")}</p>
       </div>}
     </CardContent></Card>;
 }
@@ -73,7 +73,7 @@ export function SentenceReceipts({receipts,busy,submit,pendingIds=[]}:{receipts:
   const t=useTranslations("today.sentence");
   if (!receipts.length) return null;
   return <section id="sentence-receipts" className="space-y-3 scroll-mt-4" aria-label={t("receipts")}>
-    <h2 className="text-lg font-semibold">{t("receipts")}</h2><p className="text-xs text-muted-foreground">{t("receiptHint")}</p>
+    <h2 className="text-lg font-semibold">{t("receipts")}</h2>
     {receipts.map(r=><Card key={r.id} data-testid={`receipt-${r.id}`}><CardContent className="space-y-2 pt-4 text-sm">
       <p className="break-words font-medium">“{r.text}”</p>
       <p className="text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()} · {t(pendingIds.includes(r.id) || (r.undo && pendingIds.includes(r.undo.id)) ? "pending" : r.undo?"undone":"saved")}</p>

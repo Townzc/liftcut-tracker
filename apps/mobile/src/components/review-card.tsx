@@ -96,7 +96,6 @@ export function ReviewCard({ sessionId }: { sessionId?: string }) {
   return <View testID="review-card"><Card>
     <Text style={[text, styles.heading]}>{t("reviewTitle")}</Text>
     {!run && <>
-      <Text style={muted}>{t("reviewIntro")}</Text>
       {why ? <Text accessibilityRole="alert" style={text}>{t("reviewNochange", { why })}</Text> : null}
       {consented ? <Button label={busy ? t("reviewWorking") : why ? t("reviewAgain") : t("reviewStart")} disabled={busy} onPress={() => void start()} />
         : <Text style={text}>{t("reviewConsent")} <Link href="/coach" style={styles.link}>{t("coach")}</Link></Text>}

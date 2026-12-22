@@ -63,7 +63,7 @@ export function ReplacementReceipts({session,busy,submit,pendingIds=[]}:Props & 
       const blocked=replacementBlocked(session,r.after.id);
       return <div key={r.id} className="space-y-2 rounded-xl border p-3 text-sm" data-testid={`replacement-receipt-${r.id}`}>
         <strong>{exerciseLabel(r.before.name,locale)} → {exerciseLabel(r.after.name,locale)}</strong>
-        <p>{t(pendingIds.includes(r.id)||!!r.undo&&pendingIds.includes(r.undo.id)?"pending":"saved")}</p><p className="text-xs text-muted-foreground">{t("scope")}</p>
+        <p>{t(pendingIds.includes(r.id)||!!r.undo&&pendingIds.includes(r.undo.id)?"pending":"saved")}</p>
         {r.undo?<p>{t("undone")}: {exerciseLabel(r.undo.after.name,locale)}</p>:<>
           <Button variant="outline" disabled={busy || working || !!blocked} onClick={async()=>{
             setWorking(true);setError(false);

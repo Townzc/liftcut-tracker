@@ -97,7 +97,7 @@ export function WorkoutReview({ owner, sessionId }: { owner: string; sessionId?:
     : c.type === "switch_rule" ? t(c.to === "linear" ? "ruleLinear" : "ruleDouble", { exercise: name(c.exercise) })
     : t("replace", { exercise: name(c.exercise), replacement: name(exerciseCatalog.find(x => x.id === c.replacement)?.zh ?? c.replacement) });
   return <Card data-testid="workout-review"><CardHeader><CardTitle>{t("title")}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
-    {!run && <><p className="text-muted-foreground">{t("intro")}</p>
+    {!run && <>
       {why && <p role="status">{t("nochange", { why })}</p>}
       {consented ? <Button disabled={busy} onClick={() => void start()}>{busy ? t("working") : why ? t("again") : t("start")}</Button>
         : <p>{t("consent")} <Link className="underline underline-offset-4" href="/agent">{t("openCoach")}</Link></p>}</>}

@@ -71,6 +71,8 @@ const server = createServer(async (req, res) => {
     }
     const body = raw ? JSON.parse(raw) : {};
     const credentials = body.email === user.email && body.password === "fixture1234";
+    if (method === "POST" && path === "/auth/v1/signup" && !credentials) console.error("Signup fixture mismatch", body.email === user.email ? "password input" : "email input");
+    else if (method === "POST" && path === "/auth/v1/signup") console.log(stats.signups ? "Duplicate signup" : "Signup input matched");
     if (method === "POST" && path === "/auth/v1/signup" && credentials && !stats.signups) {
       const target = new URL(params.get("redirect_to")), attempt = target.searchParams.get("attempt");
       if (!uuid.test(attempt) || target.href !== `https://www.liftcuttracker.com/auth/mobile-callback?attempt=${attempt}&lang=en`

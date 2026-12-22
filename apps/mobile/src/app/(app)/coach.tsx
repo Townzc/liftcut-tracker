@@ -47,7 +47,7 @@ function AccountCoach() {
   const snapshot = useSyncExternalStore(history.subscribe, history.snapshot, history.serverSnapshot);
   const { id: conversationId, text, turns } = snapshot, { setText, setTurns } = history;
   const initial = useLocalSearchParams<{ mode?: string }>().mode;
-  const [mode, setMode] = useState<"quick" | "chat" | null>(initial === "quick" ? "quick" : null);
+  const [mode, setMode] = useState<"quick" | "chat" | null>(initial === "quick" || initial === "chat" ? initial : null);
   const chat = mode ? mode === "chat" : !!(policy.consented || turns.length || text);
   const header = useHeaderHeight(), insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -55,6 +55,7 @@ function AccountCoach() {
   const [canStop, setCanStop] = useState(false);
   const flight = useRef(false), controller = useRef<AbortController | null>(null);
   useEffect(() => () => { controller.current?.abort(); }, []);
+  useEffect(() => { if (!policy.consented) controller.current?.abort(); }, [policy.consented]);
   useEffect(() => { void outbox?.load().catch(() => {}); }, [outbox]);
   const session = state?.confirmed?.session ?? null;
   useEffect(() => {
@@ -153,7 +154,6 @@ function AccountCoach() {
         <Text style={muted}>{t("coachConsentHint")}</Text>
         {policy.recipient && <Text testID="ai-recipient" style={text_}>{t("aiRecipient", { name: policy.recipient.name, origin: policy.recipient.origin, model: policy.recipient.model })}</Text>}
         {MODEL_DATA.map(d => <Text key={d.id} testID="coach-data-category" style={text_}>· {locale === "en" ? d.en : d.zh}</Text>)}
-        <Button label={t("coachConsent")} disabled={policy.loading || !policy.recipient} onPress={() => void policy.controller.change(true)} />
         </>}
       </Card>}
       {policy.consented && snapshot.ready && !snapshot.loading && !turns.length && !text &&
@@ -193,11 +193,11 @@ function AccountCoach() {
         {entry && open && <Card><Text style={[text_, styles.bold]}>{t("coachRecordDraft")} · {entry.date}</Text>
           {entryLines(entry, locale === "en").map((line, i) => <Text key={i} style={text_}>{line}</Text>)}
           <Button label={t("coachConfirmRecord")} disabled={busy || !!records?.conflict} onPress={() => void confirm(turn)} />
-          <Text style={muted}>{t("coachRecordUnknown")}</Text></Card>}
+        </Card>}
         {draft && open && session && <Card><Text style={[text_, styles.bold]}>{t("coachDraft")}{draft.kind !== "end" ? ` · ${exerciseLabel(session.prescription.exercises.find(e => e.id === draft.exerciseId)?.name ?? "", locale)}` : ""}</Text>
             <DraftLines draft={draft} session={session} />
             <Button label={t("coachConfirm")} disabled={busy} onPress={() => void confirm(turn)} />
-            <Text style={muted}>{t("sentenceUnknown")}</Text></Card>}
+        </Card>}
         {open && <View style={styles.actions}>
           <Button variant="outline" label={t("coachEdit")} disabled={busy || !!text || snapshot.loading}
             onPress={() => editMessage(turn, true)} />
@@ -208,17 +208,17 @@ function AccountCoach() {
       {personal && records?.conflict && <PersonalConflictCard key={records.conflict.id} queue={personal} item={records.conflict} disabled={busy} />}
       {notice && <Text accessibilityRole="alert" style={text_}>{t("localConflict")}</Text>}
     </ScrollView>
-    <View style={[styles.composer, { borderColor: c.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={styles.row}>
-      <TextInput ref={editor} style={[styles.input, { color: c.text, borderColor: c.border }]} onFocus={() => setMode("chat")} editable={policy.consented && snapshot.ready && !snapshot.loading} value={text} onChangeText={setText} maxLength={400} multiline
-        testID="coach-input" accessibilityLabel={t("coachInput")} placeholder={t(policy.consented ? "coachInput" : "coachLocked")} placeholderTextColor={c.muted} />
+    {!policy.failed && <View style={[styles.composer, { borderColor: c.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
+      {!policy.consented
+        ? <Button label={t("coachConsent")} disabled={policy.loading || !policy.recipient} onPress={() => void policy.controller.change(true)} />
+        : <View style={styles.row}>
+      <TextInput ref={editor} style={[styles.input, { color: c.text, borderColor: c.border }]} onFocus={() => setMode("chat")} editable={snapshot.ready && !snapshot.loading} value={text} onChangeText={setText} maxLength={400} multiline
+        testID="coach-input" accessibilityLabel={t("coachInput")} placeholder={t("coachInput")} placeholderTextColor={c.muted} />
       {busy && turns.some(turn => turn.pending)
         ? <Button variant="outline" label={t("coachStop")} disabled={!canStop} onPress={() => controller.current?.abort()} />
-        : <Button label={t("coachSend")} disabled={!policy.consented || !snapshot.ready || busy || snapshot.loading || !text.trim()} onPress={() => void send()} />}
-      </View>
-      {policy.consented && <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
-        style={styles.revoke} onPress={() => void policy.controller.change(false)}><Text style={muted}>{t("coachRevoke")}</Text></Pressable>}
-    </View>
+        : <Button label={t("coachSend")} disabled={!snapshot.ready || busy || snapshot.loading || !text.trim()} onPress={() => void send()} />}
+      </View>}
+    </View>}
     </>}
   </KeyboardAvoidingView>;
 }
@@ -227,7 +227,6 @@ const styles = StyleSheet.create({
   switcher: { marginHorizontal: 16, marginVertical: 6, padding: 3, borderRadius: 24, flexDirection: "row" },
   tab: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 22 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  revoke: { alignSelf: "center", minHeight: 44, justifyContent: "center" },
   content: { paddingHorizontal: 16, paddingVertical: 8, gap: 14 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   gap: { gap: 6 },

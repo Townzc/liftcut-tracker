@@ -32,7 +32,7 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   });
   await signIn(page); await page.getByRole("button", { name: "开始训练" }).click();
   await expect(page.getByText("进行中的训练 · 连续对话验收")).toBeVisible();
-  await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   await page.getByRole("link", { name: "教练" }).click();
   await page.getByRole("button", { name: "AI 对话", exact: true }).click(); await page.getByRole("button", { name: "同意并开启" }).click();
   const turns = page.getByTestId("coach-turn"), input = page.getByLabel("发给训练助手");
@@ -46,7 +46,7 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   };
   const confirm = async () => {
     await turns.last().getByRole("button", { name: "确认记录", exact: true }).click();
-    await expect(turns.last()).toContainText("已保存，服务端记录已确认");
+    await expect(turns.last()).toContainText("记录已保存");
   };
   await send("深蹲42公斤，9次 [context-record]"); expect(await rows()).toEqual([]); await confirm();
   const first = (await rows())[0], retry = approvals.at(-1)!;
@@ -54,7 +54,7 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   expect(retried.status()).toBe(200); expect(await rows()).toHaveLength(1);
   expect((await db.query("select count(*)::int n from workout_session_events where set_log_id=$1", [first.id])).rows[0].n).toBe(1);
   for (let i = 0; i < 8; i++) await send("你好");
-  await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+  await expect(page.getByTestId("coach-history-synced")).toBeVisible();
   await input.fill("尚未发送的训练草稿");
   await page.goBack(); await page.waitForURL(/\/$/);
   await page.getByRole("link", { name: "设置" }).click(); await page.waitForURL(/\/settings$/);
@@ -74,7 +74,7 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   await send("深蹲42公斤，9次 [context-redo]"); await confirm();
   expect((await rows()).map(s => s.status)).toEqual(["done", "voided", "done"]);
   await send("深蹲42公斤，9次 [context-record]");
-  await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步"); await page.reload();
+  await expect(page.getByTestId("coach-history-synced")).toBeVisible(); await page.reload();
   await expect(turns).toHaveCount(14); await expect(page.getByRole("button", { name: "确认记录", exact: true })).toHaveCount(0);
   expect(await rows()).toHaveLength(3); await send("你好");
   await expect(page.getByRole("button", { name: "确认记录", exact: true })).toHaveCount(0); expect(await rows()).toHaveLength(3);
@@ -83,7 +83,7 @@ test("mobile review: confirmed focus beyond six turns, correction, inheritance, 
   await page.screenshot({ path: "node_modules/.cache/mobile-web/coach-context-mobile.png", fullPage: true });
   expectBearerOnly(sent);
   // The same cloud history is selectable after starting a new thread. Deletion only removes prose.
-  await expect(page.getByTestId("coach-history-status")).toHaveText("对话已同步");
+  await expect(page.getByTestId("coach-history-synced")).toBeVisible();
   await page.getByRole("button", { name: "新对话", exact: true }).click(); await expect(turns).toHaveCount(0);
   await page.getByRole("button", { name: "历史对话", exact: true }).click();
   await page.getByTestId("coach-history-list").getByRole("button", { name: "深蹲42公斤，9次 [context-record]", exact: true }).click();

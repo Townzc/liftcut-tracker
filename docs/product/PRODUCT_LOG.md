@@ -1,5 +1,19 @@
 # 产品日志
 
+## 2026-12-21 — Simplify the mobile Coach and workout screens
+
+- Move memory and AI revocation into Settings. Keep recipient disclosure before first use. Remove routine status and extra help from Coach, workouts, history and review. Keep pending counts, retry, conflicts and undo.
+- On a slow simulator, link handoff took 147 s and the confirmation exchange took 62 ms. Bound OS launch separately, require confirmation within 15 s of the screen and verify temporary logout within 20 s of exchange. Restart signed out before testing rejection of the used URL. Submit via the enabled button and log only the category of any fixture input mismatch. One tap left the preview on screen with no server write. Check the second draft and wait for the keyboard to settle before one non-retried confirmation.
+- Check both rows after a saved reload. Local tests interrupted a skip before and after commit. Both recovered exactly once after the 40 s lease. The offline demo supplied three effort ratings and verified each synced set in PostgreSQL.
+- Local checks passed 372 root and 74 mobile tests, type checks, build, JS exports and lint with two existing research warnings. Passed 119 web journeys, 29 normal, 4 opt-in, 11 beta Coach and 8 signup browser cases. Inverse configurations excluded.
+- Rehearsed Chinese dark-mode touch at 320 and 375 px and an isolated account flow in two engines. All entries and replies were synthetic. Verify OS handoff on a physical iPhone after signing. No paid inference or signed upload.
+- In [run 50977680342, attempt 2](https://github.com/Townzc/liftcut-tracker/actions/runs/50977680342/job/157394442955) the title appeared 154.6 s after Open. The success check failed 1.5 s later despite the confirmation screenshot and a 362 ms exchange-to-logout interval.
+- [Maestro 2.14](https://github.com/mobile-dev-inc/Maestro/blob/cli-2.14.0/maestro-orchestra/src/main/java/maestro/orchestra/Orchestra.kt#L1842-L1845) subtracts elapsed time since interaction. Start a timed step at each screen title and explicitly check the original 15 s and 20 s limits.
+- Maestro check-syntax passed. Local JS checks covered 18 timing cases and preserved all 121 prior flow steps. Rerun on iOS to verify these deadlines and the single save. The first attempt stopped inside openLink before the system prompt was accepted.
+- Four local iOS tests failed because macOS places temporary files under the /var symlink. Resolve only the two test roots. All 16 Python CI tests passed on Mac, and three manual checks still rejected linked inputs. Chromium and WebKit each passed 17 training and 4 account cases with both beta flags enabled. WebKit also passed 8 signup and recipient cases.
+- [Run 50992939231](https://github.com/Townzc/liftcut-tracker/actions/runs/50992939231/job/157427540631) passed confirmation and rejected replay. The second preview tap left the filled editor visible with the keyboard down and zero writes. Keep the first keyboard-up preview, dismiss via the selected tab before the second and check the enabled button. Maestro syntax passed. WebKit and Chromium replayed login through recovery against the same loopback fixture with one save and one undo each. Recheck on iOS.
+- [Run 51000840924](https://github.com/Townzc/liftcut-tracker/actions/runs/51000840924/job/157473895218) missed the title at the 180 s boundary. Both failure screenshots showed confirmation. URL retrieval to exchange took 196 s and exchange to logout 343 ms. Cap the whole simulated OS handoff at 300 s, keeping the separate 15 s and 20 s checks. Maestro syntax and 48 local timing cases passed.
+
 ## 2026-12-21 — Keep AI attribution with synced replies
 
 - The phone discarded the returned model name. Another client could show a generated answer without attribution.

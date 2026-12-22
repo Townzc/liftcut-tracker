@@ -25,6 +25,8 @@ test("mobile sentence preview, atomic save, response loss, correction compensati
   const confirm=()=>page.getByRole("button",{name:"确认保存这句话"});
   const synced=async()=>await expect(page.getByTestId("outbox-status")).toHaveText("已同步");
   const read=async()=>{await expect(page.getByRole("button",{name:"重试同一操作"})).toHaveCount(0);return await (await page.request.get("/api/workout-sessions")).json();};
+  await expect(input).toBeVisible();
+  await expect(page.getByText(/进入发件箱|联网保存时再次核验/)).toHaveCount(0);
   await parse("深蹲 50 公斤 10、10、8 RPE 9");await expect(page.getByRole("status").filter({hasText:"RPE 属于哪组"})).toBeVisible();
   expect((await read()).session.sets).toHaveLength(0);
   await parse("深蹲 50 公斤 10、10、8，最后一组 RPE 9");await expect(page.getByTestId("sentence-preview")).toContainText("RPE —");

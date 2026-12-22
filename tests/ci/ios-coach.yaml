@@ -27,7 +27,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - tapOn:
     id: "signup-password"
 - inputText: "fixture1234"
-- pressKey: Enter
+- tapOn: { text: "Send confirmation email", enabled: true }
 - extendedWaitUntil:
     visible: "Confirmation was requested.*"
     timeout: 15000
@@ -36,20 +36,29 @@ name: New user exercises Coach in an isolated iOS simulator
 # or for the intended screen when iOS already remembers the choice.
 - evalScript: ${output.callback = json(http.get('http://127.0.0.1:55273/callback').body).url}
 - stopApp
+- waitForAnimationToEnd
+# The hosted simulator took 196 s to reach the first exchange. Bound the
+# whole OS handoff, including any Open prompt, with a single five-minute cap.
+- evalScript: ${output.handoffAt = Date.now()}
 - openLink: "${output.callback}"
-- extendedWaitUntil:
-    visible: "^Open$|^Email confirmed.*"
-    timeout: 120000
+- extendedWaitUntil: { visible: "^Open$|^Confirm email$", timeout: 300000 }
 - runFlow:
     when:
       visible: "Open"
     commands:
       - tapOn: "Open"
-- extendedWaitUntil:
-    visible: "Email confirmed.*"
-    timeout: 120000
+- extendedWaitUntil: { visible: "^Confirm email$", timeout: 300000 }
+# Maestro 2.14 deducts time since the last interaction from each lookup.
+# A title assertion leaves that clock running. evalScript starts a new window
+# and records the screen time for an independent check of the original limit.
+- evalScript: ${output.confirmScreenAt = Date.now()}
+- extendedWaitUntil: { visible: "Email confirmed.*", timeout: 15000 }
+- assertTrue: ${Date.now() - output.confirmScreenAt <= 15000}
+- assertTrue: ${output.confirmScreenAt - output.handoffAt <= 300000}
 - takeScreenshot: callback
-- stopApp
+# Restart without clearing storage. Require sign-in before replaying the URL into the running app.
+- launchApp: { permissions: { all: deny } }
+- extendedWaitUntil: { visible: { id: "sign-in-email" }, timeout: 120000 }
 - openLink: "${output.callback}"
 - extendedWaitUntil:
     visible: "^Open$|^This link is invalid.*"
@@ -62,6 +71,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "This link is invalid.*"
     timeout: 120000
+- takeScreenshot: replay
 - tapOn: "Return to sign-in"
 - tapOn:
     id: "sign-in-email"
@@ -71,7 +81,7 @@ name: New user exercises Coach in an isolated iOS simulator
 - inputText: "fixture1234"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Synced"
+    visible: { id: "today-ready" }
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
@@ -89,9 +99,19 @@ name: New user exercises Coach in an isolated iOS simulator
 - tapOn:
     id: "quick-log-input"
 - inputText: "Squat 40 kg x 8 reps"
-- tapOn: "Preview entry"
-- tapOn: "Confirm entry"
-- assertVisible: "Saved and confirmed by the server."
+# The first preview exercises a tap with the keyboard up. For the second,
+# the selected tab dismisses the keyboard without changing the draft.
+# Preview and Confirm occupy nearly the same spot, so never retry the tap.
+- tapOn: "^Quick log$"
+- waitForAnimationToEnd
+- assertVisible: { id: "quick-log-input" }
+- takeScreenshot: before-preview
+- tapOn: { text: "Preview entry", enabled: true, retryTapIfNoChange: false }
+- assertVisible: "40 kg · 8 reps · — sets"
+- waitForAnimationToEnd
+- takeScreenshot: before-confirm
+- tapOn: { text: "Confirm entry", enabled: true, retryTapIfNoChange: false }
+- assertVisible: "Entry saved."
 - takeScreenshot: quick-saved
 - tapOn:
     text: "Undo last entry"
@@ -107,9 +127,11 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Today"
     timeout: 120000
+- evalScript: ${output.todayScreenAt = Date.now()}
 - extendedWaitUntil:
-    visible: "Synced"
+    visible: { id: "today-ready" }
     timeout: 20000
+- assertTrue: ${Date.now() - output.todayScreenAt <= 20000}
 - tapOn: "Open quick log"
 - tapOn: "AI chat"
 - scrollUntilVisible:
@@ -124,6 +146,7 @@ name: New user exercises Coach in an isolated iOS simulator
     visible: "Local response complete"
     timeout: 15000
 - assertVisible: "AI generated · local-fixture"
+- assertNotVisible: "^(Conversation synced|Turn off AI chat|Turn off the coach.*)$"
 - takeScreenshot: coach-reply
 - tapOn:
     id: "coach-input"
@@ -148,14 +171,23 @@ name: New user exercises Coach in an isolated iOS simulator
 - extendedWaitUntil:
     visible: "Today"
     timeout: 120000
+- evalScript: ${output.todayScreenAt = Date.now()}
 - extendedWaitUntil:
-    visible: "Synced"
+    visible: { id: "today-ready" }
     timeout: 20000
 - extendedWaitUntil:
     visible: "Open quick log"
     timeout: 20000
+- assertTrue: ${Date.now() - output.todayScreenAt <= 20000}
+- assertNotVisible: "^Synced$"
 - takeScreenshot: restored
 - tapOn: "Settings"
+- tapOn: "Memory & AI"
+- extendedWaitUntil: { visible: "Turn off AI chat", timeout: 15000 }
+- takeScreenshot: scope
+- tapOn: "Turn off AI chat"
+- extendedWaitUntil: { visible: "Enable AI chat.*", timeout: 15000 }
+- tapOn: "Memory & AI"
 - tapOn: "Delete account.*"
 - scrollUntilVisible:
     element:

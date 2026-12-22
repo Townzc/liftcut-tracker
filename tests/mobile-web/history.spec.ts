@@ -22,14 +22,14 @@ test("the app history shows the same calendar and muscle volume as the web, from
   page.on("pageerror", e => errors.push(e.message)); await relay(page, sent);
   await signIn(page);
   await page.getByRole("button", { name: "开始训练" }).click();
-  const status = page.getByTestId("outbox-status"); await expect(status).toHaveText("已同步");
+  await expect(page.getByTestId("today-ready")).toBeVisible();
   const row = (n: number) => page.getByTestId(`set-${exercise}-${n}`);
   for (const n of [1, 2]) {
     await row(n).getByLabel(`第 ${n} 组 重量 (kg)`).fill("60"); await row(n).getByLabel(`第 ${n} 组 次数`).fill("5");
     await row(n).getByRole("button", { name: "完成" }).click(); await expect(row(n).getByText("已完成")).toBeVisible();
   }
   await row(3).getByRole("button", { name: "跳过" }).click(); await expect(row(3).getByText("已跳过")).toBeVisible();
-  await page.getByRole("button", { name: "结束训练" }).click(); await expect(status).toHaveText("已同步");
+  await page.getByRole("button", { name: "结束训练" }).click(); await expect(page.getByTestId("today-ready")).toBeVisible();
 
   await page.getByRole("link", { name: "历史" }).click();
   const today = await page.evaluate(() => new Intl.DateTimeFormat("en-CA").format(new Date())); // The app's own local date.

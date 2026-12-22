@@ -48,7 +48,7 @@ test("preview/cancel never writes; equipment is explicit, confirmation changes s
   expect(id).not.toBe(exercise);expect(after.replacements).toHaveLength(1);expect(after.sets).toEqual([]);
   for(const name of ["重量 (kg)","次数","RPE"])await expect(page.getByTestId(`set-${id}-1`).getByLabel(name,{exact:true})).toHaveValue("");
   expect((await db.query("select name,sets,rep_range,target_rpe::float8 as target_rpe from training_plan_exercises where id=$1",[exercise])).rows[0]).toEqual({name:"杠铃卧推",sets:3,rep_range:"8-12",target_rpe:7});
-  await page.reload();await synced(page);await expect(page.getByTestId("replacement-receipts")).toContainText("云端回执已保存");expect(errors).toEqual([]);
+  await page.reload();await synced(page);await expect(page.getByTestId("replacement-receipts")).toContainText("已保存");await expect(page.getByTestId("replacement-receipts")).not.toContainText("待同步");expect(errors).toEqual([]);
 });
 test("offline replacement -> compensation -> replacement -> actual -> end syncs original bytes and identities",async({page,context})=>{
   await start(page);const initial=await live(page);await context.setOffline(true);await preview(page);await confirm(page);
@@ -76,7 +76,7 @@ test("committed response lost: same request survives refresh, multi-tab retry an
   // The previous operation's "synced" badge can still be visible while the
   // confirmation hashes and durably enqueues. Do not reload a tab mid-request.
   await expect(second.getByTestId("replacement-undo-preview")).toBeHidden();await synced(second);
-  await page.reload();await synced(page);await expect(page.getByTestId("replacement-receipts")).toContainText("已补偿");
+  await page.reload();await synced(page);await expect(page.getByTestId("replacement-receipts")).toContainText("已恢复原动作");
   expect((await post(page,"/api/workout-replacements?action=replace",JSON.parse(original.bodyJson))).status()).toBe(200);
   expect((await live(page)).replacements![0].undo).not.toBeNull();await second.close();
 });
